@@ -181,39 +181,245 @@ function update(deltaTime) {
 }
 
 /**
- * Render the herbarium sheet & greenhouse background.
+ * Draw a 2D cartoon potted plant at (x, y).
  */
-function drawBackground() {
-  // Soft parchment base
-  ctx.fillStyle = "#fffdf7";
+function drawPottedPlant(x, y, scale = 1, hasFlower = false, flowerColor = "#e76f51") {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Leaves
+  ctx.fillStyle = "#4a8f5d";
+  ctx.strokeStyle = "#244229";
+  ctx.lineWidth = 2;
+
+  const leafAngles = [-0.6, -0.25, 0.25, 0.6];
+  for (const angle of leafAngles) {
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.ellipse(0, -24, 7, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Optional flower
+  if (hasFlower) {
+    ctx.fillStyle = flowerColor;
+    ctx.beginPath();
+    ctx.arc(0, -40, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f4d35e";
+    ctx.beginPath();
+    ctx.arc(0, -40, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Terracotta pot
+  ctx.fillStyle = "#c97a4b";
+  ctx.beginPath();
+  ctx.moveTo(-14, -10);
+  ctx.lineTo(14, -10);
+  ctx.lineTo(10, 12);
+  ctx.lineTo(-10, 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Pot rim
+  ctx.fillStyle = "#d98a5b";
+  ctx.fillRect(-16, -14, 32, 6);
+  ctx.strokeRect(-16, -14, 32, 6);
+
+  ctx.restore();
+}
+
+/**
+ * Draw the glass greenhouse conservatory structure and sunbeams.
+ */
+function drawGlassGreenhouse() {
+  // Soft sky & conservatory glass backdrop
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+  skyGrad.addColorStop(0, "#d7efe8");
+  skyGrad.addColorStop(0.65, "#edf7f0");
+  skyGrad.addColorStop(1, "#e2ebd9");
+  ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-  // Subtle botanical measurement grid
+  // Subtle sunbeams from top-left
+  ctx.fillStyle = "rgba(255, 250, 220, 0.28)";
+  ctx.beginPath();
+  ctx.moveTo(60, 0);
+  ctx.lineTo(220, 0);
+  ctx.lineTo(360, CANVAS_HEIGHT);
+  ctx.lineTo(140, CANVAS_HEIGHT);
+  ctx.closePath();
+  ctx.fill();
+
+  // Greenhouse glass mullions (vertical & arched frames)
+  ctx.strokeStyle = "#88ab94";
+  ctx.lineWidth = 3;
+  for (let x = 100; x < CANVAS_WIDTH; x += 150) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, CANVAS_HEIGHT);
+    ctx.stroke();
+  }
+
+  // Horizontal transom bar
+  ctx.beginPath();
+  ctx.moveTo(0, 68);
+  ctx.lineTo(CANVAS_WIDTH, 68);
+  ctx.stroke();
+
+  // Hanging vines along the top transom
+  ctx.fillStyle = "#529968";
+  ctx.strokeStyle = "#244229";
+  ctx.lineWidth = 1.5;
+  const vinePositions = [70, 210, 590, 730];
+  for (const vx of vinePositions) {
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(vx + (i % 2 === 0 ? -5 : 5), 18 + i * 16, 6, 9, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+}
+
+/**
+ * Draw wooden botanical shelves on the left and right walls.
+ */
+function drawBotanicalShelves() {
+  const shelves = [
+    { x: 24, y: 155, w: 120 },
+    { x: 24, y: 265, w: 120 },
+    { x: CANVAS_WIDTH - 144, y: 155, w: 120 },
+    { x: CANVAS_WIDTH - 144, y: 265, w: 120 },
+  ];
+
+  ctx.strokeStyle = "#3b2c1e";
+  ctx.lineWidth = 2;
+
+  for (const s of shelves) {
+    ctx.fillStyle = "#a67c52";
+    ctx.fillRect(s.x, s.y, s.w, 10);
+    ctx.strokeRect(s.x, s.y, s.w, 10);
+  }
+
+  // Left shelf plants
+  drawPottedPlant(56, 143, 0.75, true, "#f4a261");
+  drawPottedPlant(110, 143, 0.7, false);
+  drawPottedPlant(60, 253, 0.8, true, "#e76f51");
+
+  // Right shelf plants
+  drawPottedPlant(CANVAS_WIDTH - 110, 143, 0.75, true, "#e9c46a");
+  drawPottedPlant(CANVAS_WIDTH - 56, 143, 0.7, false);
+  drawPottedPlant(CANVAS_WIDTH - 62, 253, 0.8, true, "#9b72aa");
+}
+
+/**
+ * Draw compact cartoon laboratory equipment on the side shelves.
+ */
+function drawLabEquipment() {
+  ctx.save();
+  ctx.strokeStyle = "#244229";
+  ctx.lineWidth = 2;
+
+  // Glass flask on left lower shelf
+  const fx = 112;
+  const fy = 265;
+  ctx.fillStyle = "rgba(180, 230, 225, 0.85)";
+  ctx.beginPath();
+  ctx.moveTo(fx - 5, fy - 28);
+  ctx.lineTo(fx + 5, fy - 28);
+  ctx.lineTo(fx + 12, fy - 4);
+  ctx.lineTo(fx - 12, fy - 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Green botanical extract inside flask
+  ctx.fillStyle = "#6abf69";
+  ctx.beginPath();
+  ctx.moveTo(fx - 9, fy - 12);
+  ctx.lineTo(fx + 9, fy - 12);
+  ctx.lineTo(fx + 11, fy - 5);
+  ctx.lineTo(fx - 11, fy - 5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Simple cartoon microscope on right lower shelf
+  const mx = CANVAS_WIDTH - 112;
+  const my = 265;
+  ctx.fillStyle = "#4f6d7a";
+  ctx.fillRect(mx - 12, my - 6, 24, 6);
+  ctx.strokeRect(mx - 12, my - 6, 24, 6);
+  ctx.beginPath();
+  ctx.moveTo(mx + 6, my - 6);
+  ctx.lineTo(mx + 6, my - 26);
+  ctx.lineTo(mx - 4, my - 26);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Draw the central sorting workstation, keeping the gameplay area bright and clear.
+ */
+function drawSortingWorkstation() {
+  // Wooden workbench surface at the bottom
+  ctx.fillStyle = "#b5895a";
+  ctx.strokeStyle = "#3b2c1e";
+  ctx.lineWidth = 2.5;
+  ctx.fillRect(0, CANVAS_HEIGHT - 88, CANVAS_WIDTH, 88);
+  ctx.strokeRect(0, CANVAS_HEIGHT - 88, CANVAS_WIDTH, 88);
+
+  // Clean herbarium sorting mat in the center gameplay area
+  const matX = 165;
+  const matY = 86;
+  const matW = CANVAS_WIDTH - 330;
+  const matH = CANVAS_HEIGHT - 150;
+
+  ctx.fillStyle = "#fffdf7";
+  ctx.strokeStyle = "#6b8e72";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(matX, matY, matW, matH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  // Subtle measurement grid inside the sorting mat
   ctx.strokeStyle = "rgba(58, 90, 64, 0.08)";
   ctx.lineWidth = 1;
-  const gridSize = 40;
-
-  for (let x = gridSize; x < CANVAS_WIDTH; x += gridSize) {
+  for (let x = matX + 40; x < matX + matW; x += 40) {
     ctx.beginPath();
-    ctx.moveTo(x, 20);
-    ctx.lineTo(x, CANVAS_HEIGHT - 20);
+    ctx.moveTo(x, matY + 12);
+    ctx.lineTo(x, matY + matH - 12);
     ctx.stroke();
   }
-
-  for (let y = gridSize; y < CANVAS_HEIGHT; y += gridSize) {
+  for (let y = matY + 40; y < matY + matH; y += 40) {
     ctx.beginPath();
-    ctx.moveTo(20, y);
-    ctx.lineTo(CANVAS_WIDTH - 20, y);
+    ctx.moveTo(matX + 12, y);
+    ctx.lineTo(matX + matW - 12, y);
     ctx.stroke();
   }
+}
 
-  // Herbarium specimen frame border
-  ctx.strokeStyle = "#c9d4c5";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(20, 20, CANVAS_WIDTH - 40, CANVAS_HEIGHT - 40);
+/**
+ * Render the complete botanical glass conservatory environment.
+ */
+function drawBackground() {
+  drawGlassGreenhouse();
+  drawBotanicalShelves();
+  drawLabEquipment();
+  drawSortingWorkstation();
 
   // Ambient greenhouse particles
-  ctx.fillStyle = "rgba(74, 124, 89, 0.18)";
+  ctx.fillStyle = "rgba(74, 124, 89, 0.2)";
   for (const p of gameState.particles) {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
