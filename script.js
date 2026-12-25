@@ -176,9 +176,17 @@ function setupMenuEvents() {
         ? 10
         : gameState.selectedLevel === 3
         ? 12
-        : 15;
+        : gameState.selectedLevel === 4
+        ? 15
+        : 18;
     gameState.timeRemaining =
-      gameState.selectedLevel === 4 ? 40 : gameState.selectedLevel === 3 ? 45 : 60;
+      gameState.selectedLevel === 5
+        ? 38
+        : gameState.selectedLevel === 4
+        ? 40
+        : gameState.selectedLevel === 3
+        ? 45
+        : 60;
     gameState.sporeLevel = 0;
     gameState.activeLane = 0;
     gameState.conveyor.parts = [];
@@ -189,7 +197,9 @@ function setupMenuEvents() {
         ? 92
         : gameState.selectedLevel === 3
         ? 118
-        : 142;
+        : gameState.selectedLevel === 4
+        ? 142
+        : 165;
     gameState.conveyor.spawnInterval =
       gameState.selectedLevel === 1
         ? 2.8
@@ -197,15 +207,24 @@ function setupMenuEvents() {
         ? 2.0
         : gameState.selectedLevel === 3
         ? 1.35
-        : 1.1;
+        : gameState.selectedLevel === 4
+        ? 1.1
+        : 0.9;
     gameState.tide.phase = "ebb";
     gameState.tide.timer = 0;
     gameState.tide.duration =
-      gameState.selectedLevel === 4 ? 6 : gameState.selectedLevel === 3 ? 8 : 12;
+      gameState.selectedLevel === 5
+        ? 5
+        : gameState.selectedLevel === 4
+        ? 6
+        : gameState.selectedLevel === 3
+        ? 8
+        : 12;
     gameState.contamination.active = false;
     gameState.contamination.timer = 0;
-    gameState.contamination.safeDuration = gameState.selectedLevel === 4 ? 10 : 14;
-    gameState.contamination.activeDuration = gameState.selectedLevel === 4 ? 6 : 5;
+    gameState.contamination.safeDuration =
+      gameState.selectedLevel === 5 ? 9 : gameState.selectedLevel === 4 ? 10 : 14;
+    gameState.contamination.activeDuration = gameState.selectedLevel >= 4 ? 6 : 5;
     gameState.obstacles =
       gameState.selectedLevel >= 3
         ? [
@@ -220,7 +239,9 @@ function setupMenuEvents() {
         ? 2.2
         : gameState.selectedLevel === 3
         ? 1.5
-        : 1.2;
+        : gameState.selectedLevel === 4
+        ? 1.2
+        : 1.0;
     mainMenu.classList.add("hidden");
     levelCompleteModal.classList.add("hidden");
     backToMenuBtn.classList.remove("hidden");
@@ -234,7 +255,7 @@ function setupMenuEvents() {
 
   nextLevelBtn.addEventListener("click", () => {
     playClickSound();
-    if (gameState.selectedLevel < 4) {
+    if (gameState.selectedLevel < 5) {
       gameState.selectedLevel += 1;
     }
     startSelectedLevel();
@@ -618,7 +639,7 @@ function spawnBotanicalPart() {
  */
 function completeCurrentLevel() {
   gameState.currentScreen = "levelComplete";
-  if (gameState.selectedLevel >= gameState.unlockedLevel && gameState.unlockedLevel < 4) {
+  if (gameState.selectedLevel >= gameState.unlockedLevel && gameState.unlockedLevel < 5) {
     gameState.unlockedLevel = gameState.selectedLevel + 1;
     levelButtons.forEach((btn) => {
       const lvl = Number(btn.dataset.level);
@@ -633,10 +654,16 @@ function completeCurrentLevel() {
 
   const total = gameState.correctCount + gameState.rejectedCount;
   const accuracy = total === 0 ? 100 : Math.round((gameState.correctCount / total) * 100);
-  levelCompleteTitle.textContent = `Level ${gameState.selectedLevel} Complete!`;
-  levelCompleteStats.textContent = `Score: ${gameState.score} | Accuracy: ${accuracy}%`;
-  nextLevelBtn.style.display = gameState.selectedLevel < 4 ? "inline-block" : "none";
-  nextLevelBtn.textContent = `Play Level ${gameState.selectedLevel + 1}`;
+  if (gameState.selectedLevel === 5) {
+    levelCompleteTitle.textContent = "🎉 Master Botanist! Game Complete!";
+    levelCompleteStats.textContent = `Final Score: ${gameState.score} | Accuracy: ${accuracy}%`;
+    nextLevelBtn.style.display = "none";
+  } else {
+    levelCompleteTitle.textContent = `Level ${gameState.selectedLevel} Complete!`;
+    levelCompleteStats.textContent = `Score: ${gameState.score} | Accuracy: ${accuracy}%`;
+    nextLevelBtn.style.display = "inline-block";
+    nextLevelBtn.textContent = `Play Level ${gameState.selectedLevel + 1}`;
+  }
   levelCompleteModal.classList.remove("hidden");
   statusText.textContent = `Level ${gameState.selectedLevel} Complete`;
 }
@@ -934,6 +961,14 @@ function drawMeasurementHUD() {
   if (gameState.selectedLevel === 1) {
     ctx.fillText(
       "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  } else if (gameState.selectedLevel === 5) {
+    ctx.fillStyle = "#9b0000";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.fillText(
+      `★ MASTER CHALLENGE — Lane ${gameState.activeLane + 1} (↑ / ↓ to switch)`,
       CANVAS_WIDTH / 2,
       152
     );
@@ -1310,6 +1345,14 @@ function drawMeasurementHUD() {
   if (gameState.selectedLevel === 1) {
     ctx.fillText(
       "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  } else if (gameState.selectedLevel === 5) {
+    ctx.fillStyle = "#9b0000";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.fillText(
+      `★ MASTER CHALLENGE — Lane ${gameState.activeLane + 1} (↑ / ↓ to switch)`,
       CANVAS_WIDTH / 2,
       152
     );
@@ -1750,6 +1793,14 @@ function drawMeasurementHUD() {
       CANVAS_WIDTH / 2,
       152
     );
+  } else if (gameState.selectedLevel === 5) {
+    ctx.fillStyle = "#9b0000";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.fillText(
+      `★ MASTER CHALLENGE — Lane ${gameState.activeLane + 1} (↑ / ↓ to switch)`,
+      CANVAS_WIDTH / 2,
+      152
+    );
   } else {
     ctx.fillText(
       `Active Lane: Lane ${gameState.activeLane + 1} (Press ↑ / ↓ or W / S to switch lanes)`,
@@ -2064,6 +2115,14 @@ function drawMeasurementHUD() {
   if (gameState.selectedLevel === 1) {
     ctx.fillText(
       "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  } else if (gameState.selectedLevel === 5) {
+    ctx.fillStyle = "#9b0000";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.fillText(
+      `★ MASTER CHALLENGE — Lane ${gameState.activeLane + 1} (↑ / ↓ to switch)`,
       CANVAS_WIDTH / 2,
       152
     );
@@ -2387,6 +2446,14 @@ function drawMeasurementHUD() {
   if (gameState.selectedLevel === 1) {
     ctx.fillText(
       "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  } else if (gameState.selectedLevel === 5) {
+    ctx.fillStyle = "#9b0000";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.fillText(
+      `★ MASTER CHALLENGE — Lane ${gameState.activeLane + 1} (↑ / ↓ to switch)`,
       CANVAS_WIDTH / 2,
       152
     );
