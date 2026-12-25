@@ -336,6 +336,25 @@ function getActivePart() {
 }
 
 /**
+ * Check whether the caliper's current gap is accurately aligned with the active part.
+ */
+function getAlignmentStatus() {
+  const activePart = getActivePart();
+  if (!activePart) {
+    return { hasPart: false, isAligned: false, measuredMm: 0, diffMm: 0 };
+  }
+  const measuredMm = Number((gameState.caliper.currentGap * 0.5).toFixed(1));
+  const diffMm = Math.abs(measuredMm - activePart.widthMm);
+  return {
+    hasPart: true,
+    isAligned: diffMm <= gameState.toleranceMm,
+    measuredMm,
+    diffMm,
+    activePart,
+  };
+}
+
+/**
  * Compare the caliper's measured width against the active part's defined width.
  * Prevents sorting when outside the required tolerance.
  */
@@ -804,12 +823,20 @@ function drawCaliper() {
   const y = cal.y;
   const rightX = x + cal.currentGap;
   const mmValue = (cal.currentGap * 0.5).toFixed(1);
+  const alignment = getAlignmentStatus();
+
+  // Color-coded alignment indicator: green when aligned, amber when adjusting, muted when idle
+  const guideColor = !alignment.hasPart
+    ? "rgba(217, 119, 6, 0.45)"
+    : alignment.isAligned
+    ? "rgba(45, 106, 79, 0.85)"
+    : "rgba(217, 119, 6, 0.75)";
 
   ctx.save();
 
   // 1. Visible dashed alignment indicator lines from inner measuring tips
-  ctx.strokeStyle = "rgba(217, 119, 6, 0.55)";
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = guideColor;
+  ctx.lineWidth = alignment.isAligned ? 2.5 : 1.5;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
   ctx.moveTo(x, y + 68);
@@ -818,6 +845,14 @@ function drawCaliper() {
   ctx.lineTo(rightX, y + 135);
   ctx.stroke();
   ctx.setLineDash([]);
+
+  // Horizontal width-span indicator bar between the two alignment guides
+  ctx.strokeStyle = guideColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y + 84);
+  ctx.lineTo(rightX, y + 84);
+  ctx.stroke();
 
   // 2. Main ruler beam
   ctx.fillStyle = "#d9c79e";
@@ -876,8 +911,8 @@ function drawCaliper() {
   ctx.fill();
   ctx.stroke();
 
-  // 6. Live measurement readout badge
-  ctx.fillStyle = "#244229";
+  // 6. Live measurement readout badge (turns green when aligned)
+  ctx.fillStyle = alignment.isAligned ? "#2d6a4f" : "#244229";
   ctx.beginPath();
   ctx.roundRect(CANVAS_WIDTH / 2 - 48, y - 56, 96, 26, 6);
   ctx.fill();
@@ -886,6 +921,17 @@ function drawCaliper() {
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText(`${mmValue} mm`, CANVAS_WIDTH / 2, y - 39);
+
+  // Live alignment confirmation indicator
+  if (alignment.hasPart) {
+    ctx.fillStyle = alignment.isAligned ? "#2d6a4f" : "#b45309";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.fillText(
+      alignment.isAligned ? "● ALIGNED — Ready to Sort" : "○ Adjust Caliper to Match Target",
+      CANVAS_WIDTH / 2,
+      y - 66
+    );
+  }
 
   // 7. Subtle control hint
   ctx.fillStyle = "#556b57";
