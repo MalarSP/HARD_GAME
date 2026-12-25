@@ -57,6 +57,7 @@ const gameState = {
   levelGoal: 5,
   timeRemaining: 60,
   sporeLevel: 0,
+  activeLane: 0, // 0 = top/only lane, 1 = bottom lane (Level 2+)
   toleranceMm: 3.0,
   trayPulse: { accept: 0, reject: 0 },
   feedback: {
@@ -149,9 +150,12 @@ function setupMenuEvents() {
     gameState.levelGoal = gameState.selectedLevel === 1 ? 5 : 10;
     gameState.timeRemaining = 60;
     gameState.sporeLevel = 0;
+    gameState.activeLane = 0;
     gameState.conveyor.parts = [];
+    gameState.conveyor.speed = gameState.selectedLevel === 1 ? 65 : 92;
+    gameState.conveyor.spawnInterval = gameState.selectedLevel === 1 ? 2.8 : 2.0;
     gameState.toleranceMm =
-      gameState.selectedLevel === 1 ? 3.5 : gameState.selectedLevel === 2 ? 2.5 : 1.8;
+      gameState.selectedLevel === 1 ? 3.5 : gameState.selectedLevel === 2 ? 2.2 : 1.6;
     mainMenu.classList.add("hidden");
     levelCompleteModal.classList.add("hidden");
     backToMenuBtn.classList.remove("hidden");
@@ -237,6 +241,18 @@ function setupCaliperControls() {
       gameState.caliper.keys.left = true;
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
       gameState.caliper.keys.right = true;
+    } else if (
+      (e.key === "ArrowUp" || e.key === "w" || e.key === "W") &&
+      gameState.selectedLevel >= 2
+    ) {
+      e.preventDefault();
+      gameState.activeLane = 0;
+    } else if (
+      (e.key === "ArrowDown" || e.key === "s" || e.key === "S") &&
+      gameState.selectedLevel >= 2
+    ) {
+      e.preventDefault();
+      gameState.activeLane = 1;
     } else if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
       attemptMeasurement();
@@ -386,6 +402,7 @@ function getActivePart() {
 
   for (const part of gameState.conveyor.parts) {
     if (part.sorted) continue;
+    if (gameState.selectedLevel >= 2 && part.lane !== gameState.activeLane) continue;
     const dist = Math.abs(part.x - caliperCenterX);
     if (dist < minDist) {
       minDist = dist;
@@ -471,9 +488,13 @@ function spawnBotanicalPart() {
   const variance = Math.floor(Math.random() * 17) - 8; // -8 to +8 px
   const width = Math.max(28, Math.min(200, template.baseWidth + variance));
 
+  const lane = gameState.selectedLevel >= 2 ? Math.floor(Math.random() * 2) : 0;
+  const laneY = gameState.selectedLevel >= 2 ? (lane === 0 ? 306 : 356) : 342;
+
   gameState.conveyor.parts.push({
     x: 155, // Conveyor entrance on the left of the sorting mat
-    y: 342,
+    y: laneY,
+    lane,
     width,
     widthMm: Number((width * 0.5).toFixed(1)),
     sorted: false,
@@ -765,13 +786,19 @@ function drawMeasurementHUD() {
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
-  // Level 1 on-screen tutorial instruction
+  // Level 1 on-screen tutorial instruction or Level 2 lane instruction
+  ctx.fillStyle = "#3a5a40";
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
   if (gameState.selectedLevel === 1) {
-    ctx.fillStyle = "#3a5a40";
-    ctx.font = "11px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
     ctx.fillText(
       "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  } else {
+    ctx.fillText(
+      `Active Lane: Lane ${gameState.activeLane + 1} (Press ↑ / ↓ or W / S to switch lanes)`,
       CANVAS_WIDTH / 2,
       152
     );
@@ -1095,13 +1122,19 @@ function drawMeasurementHUD() {
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
-  // Level 1 on-screen tutorial instruction
+  // Level 1 on-screen tutorial instruction or Level 2 lane instruction
+  ctx.fillStyle = "#3a5a40";
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
   if (gameState.selectedLevel === 1) {
-    ctx.fillStyle = "#3a5a40";
-    ctx.font = "11px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
     ctx.fillText(
       "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  } else {
+    ctx.fillText(
+      `Active Lane: Lane ${gameState.activeLane + 1} (Press ↑ / ↓ or W / S to switch lanes)`,
       CANVAS_WIDTH / 2,
       152
     );
@@ -1486,13 +1519,19 @@ function drawMeasurementHUD() {
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
-  // Level 1 on-screen tutorial instruction
+  // Level 1 on-screen tutorial instruction or Level 2 lane instruction
+  ctx.fillStyle = "#3a5a40";
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
   if (gameState.selectedLevel === 1) {
-    ctx.fillStyle = "#3a5a40";
-    ctx.font = "11px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
     ctx.fillText(
       "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  } else {
+    ctx.fillText(
+      `Active Lane: Lane ${gameState.activeLane + 1} (Press ↑ / ↓ or W / S to switch lanes)`,
       CANVAS_WIDTH / 2,
       152
     );
@@ -1543,35 +1582,42 @@ function drawMeasurementHUD() {
 function drawConveyorAndParts() {
   const conv = gameState.conveyor;
   const trackX = 165;
-  const trackY = 324;
   const trackW = CANVAS_WIDTH - 330;
-  const trackH = 36;
+  const lanes =
+    gameState.selectedLevel >= 2
+      ? [
+          { y: 290, h: 32, index: 0 },
+          { y: 340, h: 32, index: 1 },
+        ]
+      : [{ y: 324, h: 36, index: 0 }];
 
   ctx.save();
 
-  // Conveyor belt track
-  ctx.fillStyle = "#e3ded1";
-  ctx.strokeStyle = "#8d998c";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(trackX, trackY, trackW, trackH, 6);
-  ctx.fill();
-  ctx.stroke();
-
-  // Animated conveyor belt dashes
-  ctx.strokeStyle = "#b8b2a3";
-  ctx.lineWidth = 2;
-  for (let x = trackX + conv.beltOffset; x < trackX + trackW - 8; x += 24) {
+  for (const lane of lanes) {
+    const isActive = gameState.selectedLevel >= 2 && gameState.activeLane === lane.index;
+    ctx.fillStyle = isActive ? "#dcebe0" : "#e3ded1";
+    ctx.strokeStyle = isActive ? "#3a5a40" : "#8d998c";
+    ctx.lineWidth = isActive ? 2.5 : 2;
     ctx.beginPath();
-    ctx.moveTo(x, trackY + 6);
-    ctx.lineTo(x + 8, trackY + trackH / 2);
-    ctx.lineTo(x, trackY + trackH - 6);
+    ctx.roundRect(trackX, lane.y, trackW, lane.h, 6);
+    ctx.fill();
     ctx.stroke();
+
+    // Animated conveyor belt dashes
+    ctx.strokeStyle = "#b8b2a3";
+    ctx.lineWidth = 2;
+    for (let x = trackX + conv.beltOffset; x < trackX + trackW - 8; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, lane.y + 6);
+      ctx.lineTo(x + 8, lane.y + lane.h / 2);
+      ctx.lineTo(x, lane.y + lane.h - 6);
+      ctx.stroke();
+    }
   }
 
   // Draw each incoming botanical part clipped to the sorting mat
   ctx.beginPath();
-  ctx.rect(trackX, trackY - 25, trackW, trackH + 50);
+  ctx.rect(trackX, 275, trackW, 110);
   ctx.clip();
 
   for (const part of conv.parts) {
@@ -1730,13 +1776,19 @@ function drawMeasurementHUD() {
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
-  // Level 1 on-screen tutorial instruction
+  // Level 1 on-screen tutorial instruction or Level 2 lane instruction
+  ctx.fillStyle = "#3a5a40";
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
   if (gameState.selectedLevel === 1) {
-    ctx.fillStyle = "#3a5a40";
-    ctx.font = "11px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
     ctx.fillText(
       "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  } else {
+    ctx.fillText(
+      `Active Lane: Lane ${gameState.activeLane + 1} (Press ↑ / ↓ or W / S to switch lanes)`,
       CANVAS_WIDTH / 2,
       152
     );
@@ -2007,13 +2059,19 @@ function drawMeasurementHUD() {
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
-  // Level 1 on-screen tutorial instruction
+  // Level 1 on-screen tutorial instruction or Level 2 lane instruction
+  ctx.fillStyle = "#3a5a40";
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
   if (gameState.selectedLevel === 1) {
-    ctx.fillStyle = "#3a5a40";
-    ctx.font = "11px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
     ctx.fillText(
       "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  } else {
+    ctx.fillText(
+      `Active Lane: Lane ${gameState.activeLane + 1} (Press ↑ / ↓ or W / S to switch lanes)`,
       CANVAS_WIDTH / 2,
       152
     );
