@@ -149,6 +149,53 @@ function playClickSound() {
   oscillator.stop(audioCtx.currentTime + 0.12);
 }
 
+const STORAGE_KEY = "herbariumCaliperUnlockedLevel";
+
+/**
+ * Sync the level selection buttons in the main menu with gameState.unlockedLevel.
+ */
+function syncLevelButtonsUI() {
+  levelButtons.forEach((btn) => {
+    const lvl = Number(btn.dataset.level);
+    const numSpan = btn.querySelector(".level-num");
+    if (lvl <= gameState.unlockedLevel) {
+      btn.disabled = false;
+      btn.classList.remove("locked");
+      if (numSpan) numSpan.textContent = `Level ${lvl}`;
+    } else {
+      btn.disabled = true;
+      btn.classList.add("locked");
+      if (numSpan) numSpan.textContent = `🔒 Level ${lvl}`;
+    }
+  });
+}
+
+/**
+ * Load saved unlocked level progress from localStorage.
+ */
+function loadUnlockedProgress() {
+  try {
+    const saved = Number(localStorage.getItem(STORAGE_KEY));
+    if (saved >= 1 && saved <= 5) {
+      gameState.unlockedLevel = saved;
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+  syncLevelButtonsUI();
+}
+
+/**
+ * Save unlocked level progress to localStorage.
+ */
+function saveUnlockedProgress() {
+  try {
+    localStorage.setItem(STORAGE_KEY, String(gameState.unlockedLevel));
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
 /**
  * Set up all main menu, level selection, and modal button events.
  */
@@ -399,6 +446,7 @@ function init() {
   gameState.isRunning = true;
   gameState.lastTime = performance.now();
   statusText.textContent = "Main Menu";
+  loadUnlockedProgress();
   setupMenuEvents();
   setupCaliperControls();
 
@@ -641,15 +689,8 @@ function completeCurrentLevel() {
   gameState.currentScreen = "levelComplete";
   if (gameState.selectedLevel >= gameState.unlockedLevel && gameState.unlockedLevel < 5) {
     gameState.unlockedLevel = gameState.selectedLevel + 1;
-    levelButtons.forEach((btn) => {
-      const lvl = Number(btn.dataset.level);
-      if (lvl <= gameState.unlockedLevel) {
-        btn.disabled = false;
-        btn.classList.remove("locked");
-        const numSpan = btn.querySelector(".level-num");
-        if (numSpan) numSpan.textContent = `Level ${lvl}`;
-      }
-    });
+    saveUnlockedProgress();
+    syncLevelButtonsUI();
   }
 
   const total = gameState.correctCount + gameState.rejectedCount;
