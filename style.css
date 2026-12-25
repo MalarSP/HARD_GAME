@@ -1,0 +1,280 @@
+/* Basic reset */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  background-color: #f4f1ea;
+  color: #2c3e2d;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+.game-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 840px;
+  width: 100%;
+}
+
+.game-header {
+  text-align: center;
+}
+
+.game-header h1 {
+  font-size: 1.8rem;
+  color: #244229;
+  letter-spacing: 0.5px;
+}
+
+.game-header p {
+  font-size: 0.95rem;
+  color: #556b57;
+}
+
+#gameCanvas {
+  background-color: #fffdf7;
+  border: 3px solid #3a5a40;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.game-footer {
+  font-size: 0.9rem;
+  color: #556b57;
+}
+
+#statusText {
+  font-weight: 600;
+  color: #244229;
+}
+
+/* Botanical Greenhouse Main Menu & Responsive Layout */
+.stage-wrapper {
+  position: relative;
+  width: 100%;
+  max-width: 800px;
+}
+
+.menu-overlay,
+.modal-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  border-radius: 8px;
+  background: linear-gradient(
+    135deg,
+    rgba(232, 242, 232, 0.92),
+    rgba(244, 241, 234, 0.95)
+  );
+  backdrop-filter: blur(4px);
+  z-index: 10;
+}
+
+.modal-overlay {
+  background: rgba(28, 48, 32, 0.55);
+  z-index: 20;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.menu-card,
+.modal-card {
+  background-color: #fbf9f2;
+  border: 2px solid #4a7c59;
+  border-radius: 14px;
+  padding: 24px 28px;
+  width: 100%;
+  max-width: 520px;
+  text-align: center;
+  box-shadow: 0 10px 28px rgba(36, 66, 41, 0.16);
+}
+
+.greenhouse-badge {
+  display: inline-block;
+  background-color: #dcebe0;
+  color: #2d5a38;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}
+
+.menu-title {
+  font-size: 2rem;
+  color: #1f3d26;
+  margin-bottom: 6px;
+}
+
+.menu-subtitle {
+  font-size: 0.95rem;
+  color: #556b57;
+  margin-bottom: 18px;
+}
+
+.level-section {
+  margin-bottom: 20px;
+}
+
+.section-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #3a5a40;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 10px;
+}
+
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.level-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border: 2px solid #c5d6c7;
+  border-radius: 10px;
+  background-color: #f3f7f2;
+  color: #244229;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.level-btn:hover {
+  border-color: #4a7c59;
+  transform: translateY(-2px);
+}
+
+.level-btn.active {
+  background-color: #3a5a40;
+  border-color: #244229;
+  color: #ffffff;
+}
+
+.level-num {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.level-name {
+  font-size: 0.78rem;
+  opacity: 0.9;
+}
+
+.menu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.btn {
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn-primary {
+  background-color: #3a5a40;
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background-color: #2d4832;
+}
+
+.btn-secondary {
+  background-color: #e3ece4;
+  color: #244229;
+  border: 1px solid #b8cbb9;
+}
+
+.btn-secondary:hover {
+  background-color: #d4e3d6;
+}
+
+.modal-card h3 {
+  font-size: 1.4rem;
+  color: #244229;
+  margin-bottom: 12px;
+}
+
+.instructions-list {
+  text-align: left;
+  margin: 0 auto 18px;
+  padding-left: 20px;
+  color: #3c523e;
+  line-height: 1.6;
+  font-size: 0.92rem;
+}
+
+.game-footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  color: #3a5a40;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 600px) {
+  .menu-card,
+  .modal-card {
+    padding: 18px 16px;
+  }
+
+  .menu-title {
+    font-size: 1.55rem;
+  }
+
+  .level-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .menu-actions {
+    flex-direction: column;
+  }
+
+  .btn {
+    width: 100%;
+  }
+}

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Herbarium Caliper</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-container">
+    <header class="game-header">
+      <h1>Herbarium Caliper</h1>
+      <p>2D Botanical Measurement &amp; Identification Game</p>
+    </header>
+
+    <main class="stage-wrapper">
+      <canvas id="gameCanvas" width="800" height="500">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+
+      <!-- Main Menu Overlay -->
+      <section id="mainMenu" class="menu-overlay" aria-label="Main Menu">
+        <div class="menu-card">
+          <span class="greenhouse-badge">Botanical Greenhouse Lab</span>
+          <h2 class="menu-title">Herbarium Caliper</h2>
+          <p class="menu-subtitle">Measure, classify, and preserve rare plant specimens.</p>
+
+          <div class="level-section">
+            <p class="section-label">Select Expedition Level</p>
+            <div class="level-grid" role="group" aria-label="Level Selection">
+              <button type="button" class="level-btn active" data-level="1">
+                <span class="level-num">Level 1</span>
+                <span class="level-name">Leaf Basics</span>
+              </button>
+              <button type="button" class="level-btn" data-level="2">
+                <span class="level-num">Level 2</span>
+                <span class="level-name">Stem &amp; Petal</span>
+              </button>
+              <button type="button" class="level-btn" data-level="3">
+                <span class="level-num">Level 3</span>
+                <span class="level-name">Rare Flora</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="menu-actions">
+            <button type="button" id="playBtn" class="btn btn-primary">Play</button>
+            <button type="button" id="instructionsBtn" class="btn btn-secondary">Instructions</button>
+            <button type="button" id="soundToggleBtn" class="btn btn-secondary" aria-pressed="true">
+              Sound: ON
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Instructions Modal -->
+      <div id="instructionsModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
+        <div class="modal-card">
+          <h3 id="instructionsTitle">How to Play</h3>
+          <ul class="instructions-list">
+            <li>Choose an expedition level from the main menu.</li>
+            <li>Use your caliper tool to measure leaf length and width accurately.</li>
+            <li>Compare your measurements with the botanical field guide.</li>
+            <li>Toggle sound effects anytime using the Sound button.</li>
+          </ul>
+          <button type="button" id="closeInstructionsBtn" class="btn btn-primary">Got It</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="game-footer">
+      <p>Status: <span id="statusText">Initialized</span></p>
+      <button type="button" id="backToMenuBtn" class="btn-link hidden">Back to Menu</button>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
