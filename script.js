@@ -49,7 +49,24 @@ const gameState = {
     isDragging: false,
     keys: { left: false, right: false },
   },
+  // Incoming botanical parts conveyor system
+  conveyor: {
+    parts: [],
+    spawnTimer: 1.8,
+    spawnInterval: 2.8,
+    speed: 65,
+    beltOffset: 0,
+  },
 };
+
+// Distinct pressed flora part definitions with different widths and shapes
+const BOTANICAL_TYPES = [
+  { name: "Pine Needle", baseWidth: 38, color: "#3d7a47", shape: "needle" },
+  { name: "Birch Leaf", baseWidth: 72, color: "#5fa35b", shape: "oval" },
+  { name: "Pressed Daisy", baseWidth: 102, color: "#e9c46a", shape: "flower" },
+  { name: "Fern Frond", baseWidth: 134, color: "#4a8f5d", shape: "fern" },
+  { name: "Lotus Petal", baseWidth: 168, color: "#e07a5f", shape: "broad" },
+];
 
 // Menu & UI elements
 const mainMenu = document.getElementById("mainMenu");
@@ -270,7 +287,49 @@ function update(deltaTime) {
     }
     cal.targetGap = Math.max(cal.minGap, Math.min(cal.maxGap, cal.targetGap));
     cal.currentGap += (cal.targetGap - cal.currentGap) * Math.min(1, deltaTime * 14);
+
+    updateConveyor(deltaTime);
   }
+}
+
+/**
+ * Spawn a randomized pressed botanical part at the conveyor entrance.
+ */
+function spawnBotanicalPart() {
+  const template =
+    BOTANICAL_TYPES[Math.floor(Math.random() * BOTANICAL_TYPES.length)];
+  const variance = Math.floor(Math.random() * 17) - 8; // -8 to +8 px
+  const width = Math.max(28, Math.min(200, template.baseWidth + variance));
+
+  gameState.conveyor.parts.push({
+    x: 155, // Conveyor entrance on the left of the sorting mat
+    y: 342,
+    width,
+    name: template.name,
+    color: template.color,
+    shape: template.shape,
+  });
+}
+
+/**
+ * Update conveyor belt animation and move incoming botanical parts smoothly.
+ */
+function updateConveyor(deltaTime) {
+  const conv = gameState.conveyor;
+  conv.beltOffset = (conv.beltOffset + conv.speed * deltaTime) % 24;
+
+  conv.spawnTimer += deltaTime;
+  if (conv.spawnTimer >= conv.spawnInterval) {
+    conv.spawnTimer = 0;
+    spawnBotanicalPart();
+  }
+
+  for (const part of conv.parts) {
+    part.x += conv.speed * deltaTime;
+  }
+
+  // Remove parts after they exit the right side of the sorting mat
+  conv.parts = conv.parts.filter((part) => part.x - part.width / 2 < 650);
 }
 
 /**
@@ -625,6 +684,127 @@ function drawCaliper() {
 }
 
 /**
+ * Draw the conveyor track and all incoming pressed botanical parts.
+ */
+function drawConveyorAndParts() {
+  const conv = gameState.conveyor;
+  const trackX = 165;
+  const trackY = 324;
+  const trackW = CANVAS_WIDTH - 330;
+  const trackH = 36;
+
+  ctx.save();
+
+  // Conveyor belt track
+  ctx.fillStyle = "#e3ded1";
+  ctx.strokeStyle = "#8d998c";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(trackX, trackY, trackW, trackH, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Animated conveyor belt dashes
+  ctx.strokeStyle = "#b8b2a3";
+  ctx.lineWidth = 2;
+  for (let x = trackX + conv.beltOffset; x < trackX + trackW - 8; x += 24) {
+    ctx.beginPath();
+    ctx.moveTo(x, trackY + 6);
+    ctx.lineTo(x + 8, trackY + trackH / 2);
+    ctx.lineTo(x, trackY + trackH - 6);
+    ctx.stroke();
+  }
+
+  // Draw each incoming botanical part clipped to the sorting mat
+  ctx.beginPath();
+  ctx.rect(trackX, trackY - 25, trackW, trackH + 50);
+  ctx.clip();
+
+  for (const part of conv.parts) {
+    drawBotanicalPart(part);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draw a single pressed botanical part with clear visual distinction.
+ */
+function drawBotanicalPart(part) {
+  const halfW = part.width / 2;
+  ctx.save();
+  ctx.translate(part.x, part.y);
+  ctx.strokeStyle = "#244229";
+  ctx.lineWidth = 2;
+  ctx.fillStyle = part.color;
+
+  if (part.shape === "needle") {
+    ctx.beginPath();
+    ctx.roundRect(-halfW, -5, part.width, 10, 5);
+    ctx.fill();
+    ctx.stroke();
+  } else if (part.shape === "oval") {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, halfW, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-halfW + 6, 0);
+    ctx.lineTo(halfW - 6, 0);
+    ctx.stroke();
+  } else if (part.shape === "flower") {
+    const petalRadius = Math.max(10, halfW * 0.45);
+    for (let i = 0; i < 6; i++) {
+      const angle = (i * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.cos(angle) * (halfW - petalRadius * 0.6),
+        Math.sin(angle) * 8,
+        petalRadius * 0.65,
+        8,
+        angle,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#c97a4b";
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (part.shape === "fern") {
+    ctx.beginPath();
+    ctx.moveTo(-halfW, 0);
+    ctx.lineTo(halfW, 0);
+    ctx.stroke();
+    for (let lx = -halfW + 14; lx <= halfW - 14; lx += 18) {
+      ctx.beginPath();
+      ctx.ellipse(lx, -7, 7, 10, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(lx, 7, 7, 10, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else {
+    // Broad petal/leaf
+    ctx.beginPath();
+    ctx.ellipse(0, 0, halfW, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-halfW + 10, 0);
+    ctx.lineTo(halfW - 10, 0);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
  * Draw the current frame onto the canvas.
  */
 function draw() {
@@ -633,6 +813,7 @@ function draw() {
   drawBackground();
 
   if (gameState.currentScreen === "playing") {
+    drawConveyorAndParts();
     drawCaliper();
   } else {
     ctx.fillStyle = "#244229";
