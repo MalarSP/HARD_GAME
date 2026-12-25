@@ -51,7 +51,10 @@ const gameState = {
   },
   // Exact width measurement & sorting state
   score: 0,
+  correctCount: 0,
   rejectedCount: 0,
+  levelGoal: 10,
+  timeRemaining: 60,
   toleranceMm: 3.0,
   trayPulse: { accept: 0, reject: 0 },
   feedback: {
@@ -132,6 +135,11 @@ function setupMenuEvents() {
   playBtn.addEventListener("click", () => {
     playClickSound();
     gameState.currentScreen = "playing";
+    gameState.score = 0;
+    gameState.correctCount = 0;
+    gameState.rejectedCount = 0;
+    gameState.timeRemaining = 60;
+    gameState.conveyor.parts = [];
     gameState.toleranceMm =
       gameState.selectedLevel === 1 ? 3.5 : gameState.selectedLevel === 2 ? 2.5 : 1.8;
     mainMenu.classList.add("hidden");
@@ -315,6 +323,10 @@ function update(deltaTime) {
 
     updateConveyor(deltaTime);
 
+    if (gameState.timeRemaining > 0) {
+      gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
+    }
+
     if (gameState.feedback.timer > 0) {
       gameState.feedback.timer = Math.max(0, gameState.feedback.timer - deltaTime);
     }
@@ -388,7 +400,8 @@ function attemptMeasurement() {
   if (difference <= gameState.toleranceMm) {
     activePart.sorted = true;
     activePart.sortTarget = "accept";
-    gameState.score += 1;
+    gameState.correctCount += 1;
+    gameState.score += 100;
     gameState.feedback = {
       text: `Accepted! ${activePart.name} (${targetMm} mm) sorted.`,
       type: "success",
@@ -586,22 +599,89 @@ function drawSortingTrays() {
 }
 
 /**
+ * Draw the complete top gameplay HUD bar (level, score, time, counts, accuracy, progress).
+ */
+function drawTopHUD() {
+  const totalAttempts = gameState.correctCount + gameState.rejectedCount;
+  const accuracy =
+    totalAttempts === 0
+      ? 100
+      : Math.round((gameState.correctCount / totalAttempts) * 100);
+  const progress = Math.min(1, gameState.correctCount / gameState.levelGoal);
+  const secondsLeft = Math.ceil(gameState.timeRemaining);
+
+  ctx.save();
+
+  // HUD card background
+  ctx.fillStyle = "rgba(251, 249, 242, 0.94)";
+  ctx.strokeStyle = "#4a7c59";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(24, 12, CANVAS_WIDTH - 48, 56, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Row 1: Level, Score, Time, Correct, Incorrect, Accuracy
+  ctx.fillStyle = "#1f3d26";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Level ${gameState.selectedLevel}`, 40, 34);
+  ctx.fillText(`Score: ${gameState.score}`, 120, 34);
+
+  ctx.fillStyle = secondsLeft <= 10 ? "#c1121f" : "#1f3d26";
+  ctx.fillText(`Time: ${secondsLeft}s`, 225, 34);
+
+  ctx.fillStyle = "#2d6a4f";
+  ctx.fillText(`Correct: ${gameState.correctCount}`, 320, 34);
+
+  ctx.fillStyle = "#c1121f";
+  ctx.fillText(`Incorrect: ${gameState.rejectedCount}`, 425, 34);
+
+  ctx.fillStyle = "#1f3d26";
+  ctx.textAlign = "right";
+  ctx.fillText(`Accuracy: ${accuracy}%`, CANVAS_WIDTH - 40, 34);
+
+  // Row 2: Progress bar toward level goal
+  const barX = 40;
+  const barY = 44;
+  const barW = CANVAS_WIDTH - 80;
+  const barH = 12;
+
+  ctx.fillStyle = "#e3ece4";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 6);
+  ctx.fill();
+
+  if (progress > 0) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, Math.max(12, barW * progress), barH, 6);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 10px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(
+    `Goal Progress: ${gameState.correctCount} / ${gameState.levelGoal}`,
+    CANVAS_WIDTH / 2,
+    53
+  );
+
+  ctx.restore();
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawTopHUD();
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Top-left & top-right HUD badges on the sorting mat
+  // Tolerance badge on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(
-    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
-    182,
-    110
-  );
-
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
@@ -834,22 +914,89 @@ function drawSortingTrays() {
 }
 
 /**
+ * Draw the complete top gameplay HUD bar (level, score, time, counts, accuracy, progress).
+ */
+function drawTopHUD() {
+  const totalAttempts = gameState.correctCount + gameState.rejectedCount;
+  const accuracy =
+    totalAttempts === 0
+      ? 100
+      : Math.round((gameState.correctCount / totalAttempts) * 100);
+  const progress = Math.min(1, gameState.correctCount / gameState.levelGoal);
+  const secondsLeft = Math.ceil(gameState.timeRemaining);
+
+  ctx.save();
+
+  // HUD card background
+  ctx.fillStyle = "rgba(251, 249, 242, 0.94)";
+  ctx.strokeStyle = "#4a7c59";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(24, 12, CANVAS_WIDTH - 48, 56, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Row 1: Level, Score, Time, Correct, Incorrect, Accuracy
+  ctx.fillStyle = "#1f3d26";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Level ${gameState.selectedLevel}`, 40, 34);
+  ctx.fillText(`Score: ${gameState.score}`, 120, 34);
+
+  ctx.fillStyle = secondsLeft <= 10 ? "#c1121f" : "#1f3d26";
+  ctx.fillText(`Time: ${secondsLeft}s`, 225, 34);
+
+  ctx.fillStyle = "#2d6a4f";
+  ctx.fillText(`Correct: ${gameState.correctCount}`, 320, 34);
+
+  ctx.fillStyle = "#c1121f";
+  ctx.fillText(`Incorrect: ${gameState.rejectedCount}`, 425, 34);
+
+  ctx.fillStyle = "#1f3d26";
+  ctx.textAlign = "right";
+  ctx.fillText(`Accuracy: ${accuracy}%`, CANVAS_WIDTH - 40, 34);
+
+  // Row 2: Progress bar toward level goal
+  const barX = 40;
+  const barY = 44;
+  const barW = CANVAS_WIDTH - 80;
+  const barH = 12;
+
+  ctx.fillStyle = "#e3ece4";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 6);
+  ctx.fill();
+
+  if (progress > 0) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, Math.max(12, barW * progress), barH, 6);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 10px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(
+    `Goal Progress: ${gameState.correctCount} / ${gameState.levelGoal}`,
+    CANVAS_WIDTH / 2,
+    53
+  );
+
+  ctx.restore();
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawTopHUD();
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Top-left & top-right HUD badges on the sorting mat
+  // Tolerance badge on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(
-    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
-    182,
-    110
-  );
-
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
@@ -1143,22 +1290,89 @@ function drawSortingTrays() {
 }
 
 /**
+ * Draw the complete top gameplay HUD bar (level, score, time, counts, accuracy, progress).
+ */
+function drawTopHUD() {
+  const totalAttempts = gameState.correctCount + gameState.rejectedCount;
+  const accuracy =
+    totalAttempts === 0
+      ? 100
+      : Math.round((gameState.correctCount / totalAttempts) * 100);
+  const progress = Math.min(1, gameState.correctCount / gameState.levelGoal);
+  const secondsLeft = Math.ceil(gameState.timeRemaining);
+
+  ctx.save();
+
+  // HUD card background
+  ctx.fillStyle = "rgba(251, 249, 242, 0.94)";
+  ctx.strokeStyle = "#4a7c59";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(24, 12, CANVAS_WIDTH - 48, 56, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Row 1: Level, Score, Time, Correct, Incorrect, Accuracy
+  ctx.fillStyle = "#1f3d26";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Level ${gameState.selectedLevel}`, 40, 34);
+  ctx.fillText(`Score: ${gameState.score}`, 120, 34);
+
+  ctx.fillStyle = secondsLeft <= 10 ? "#c1121f" : "#1f3d26";
+  ctx.fillText(`Time: ${secondsLeft}s`, 225, 34);
+
+  ctx.fillStyle = "#2d6a4f";
+  ctx.fillText(`Correct: ${gameState.correctCount}`, 320, 34);
+
+  ctx.fillStyle = "#c1121f";
+  ctx.fillText(`Incorrect: ${gameState.rejectedCount}`, 425, 34);
+
+  ctx.fillStyle = "#1f3d26";
+  ctx.textAlign = "right";
+  ctx.fillText(`Accuracy: ${accuracy}%`, CANVAS_WIDTH - 40, 34);
+
+  // Row 2: Progress bar toward level goal
+  const barX = 40;
+  const barY = 44;
+  const barW = CANVAS_WIDTH - 80;
+  const barH = 12;
+
+  ctx.fillStyle = "#e3ece4";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 6);
+  ctx.fill();
+
+  if (progress > 0) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, Math.max(12, barW * progress), barH, 6);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 10px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(
+    `Goal Progress: ${gameState.correctCount} / ${gameState.levelGoal}`,
+    CANVAS_WIDTH / 2,
+    53
+  );
+
+  ctx.restore();
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawTopHUD();
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Top-left & top-right HUD badges on the sorting mat
+  // Tolerance badge on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(
-    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
-    182,
-    110
-  );
-
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
@@ -1305,22 +1519,89 @@ function drawSortingTrays() {
 }
 
 /**
+ * Draw the complete top gameplay HUD bar (level, score, time, counts, accuracy, progress).
+ */
+function drawTopHUD() {
+  const totalAttempts = gameState.correctCount + gameState.rejectedCount;
+  const accuracy =
+    totalAttempts === 0
+      ? 100
+      : Math.round((gameState.correctCount / totalAttempts) * 100);
+  const progress = Math.min(1, gameState.correctCount / gameState.levelGoal);
+  const secondsLeft = Math.ceil(gameState.timeRemaining);
+
+  ctx.save();
+
+  // HUD card background
+  ctx.fillStyle = "rgba(251, 249, 242, 0.94)";
+  ctx.strokeStyle = "#4a7c59";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(24, 12, CANVAS_WIDTH - 48, 56, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Row 1: Level, Score, Time, Correct, Incorrect, Accuracy
+  ctx.fillStyle = "#1f3d26";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Level ${gameState.selectedLevel}`, 40, 34);
+  ctx.fillText(`Score: ${gameState.score}`, 120, 34);
+
+  ctx.fillStyle = secondsLeft <= 10 ? "#c1121f" : "#1f3d26";
+  ctx.fillText(`Time: ${secondsLeft}s`, 225, 34);
+
+  ctx.fillStyle = "#2d6a4f";
+  ctx.fillText(`Correct: ${gameState.correctCount}`, 320, 34);
+
+  ctx.fillStyle = "#c1121f";
+  ctx.fillText(`Incorrect: ${gameState.rejectedCount}`, 425, 34);
+
+  ctx.fillStyle = "#1f3d26";
+  ctx.textAlign = "right";
+  ctx.fillText(`Accuracy: ${accuracy}%`, CANVAS_WIDTH - 40, 34);
+
+  // Row 2: Progress bar toward level goal
+  const barX = 40;
+  const barY = 44;
+  const barW = CANVAS_WIDTH - 80;
+  const barH = 12;
+
+  ctx.fillStyle = "#e3ece4";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 6);
+  ctx.fill();
+
+  if (progress > 0) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, Math.max(12, barW * progress), barH, 6);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 10px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(
+    `Goal Progress: ${gameState.correctCount} / ${gameState.levelGoal}`,
+    CANVAS_WIDTH / 2,
+    53
+  );
+
+  ctx.restore();
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawTopHUD();
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Top-left & top-right HUD badges on the sorting mat
+  // Tolerance badge on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(
-    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
-    182,
-    110
-  );
-
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
@@ -1500,22 +1781,89 @@ function drawSortingTrays() {
 }
 
 /**
+ * Draw the complete top gameplay HUD bar (level, score, time, counts, accuracy, progress).
+ */
+function drawTopHUD() {
+  const totalAttempts = gameState.correctCount + gameState.rejectedCount;
+  const accuracy =
+    totalAttempts === 0
+      ? 100
+      : Math.round((gameState.correctCount / totalAttempts) * 100);
+  const progress = Math.min(1, gameState.correctCount / gameState.levelGoal);
+  const secondsLeft = Math.ceil(gameState.timeRemaining);
+
+  ctx.save();
+
+  // HUD card background
+  ctx.fillStyle = "rgba(251, 249, 242, 0.94)";
+  ctx.strokeStyle = "#4a7c59";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(24, 12, CANVAS_WIDTH - 48, 56, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Row 1: Level, Score, Time, Correct, Incorrect, Accuracy
+  ctx.fillStyle = "#1f3d26";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Level ${gameState.selectedLevel}`, 40, 34);
+  ctx.fillText(`Score: ${gameState.score}`, 120, 34);
+
+  ctx.fillStyle = secondsLeft <= 10 ? "#c1121f" : "#1f3d26";
+  ctx.fillText(`Time: ${secondsLeft}s`, 225, 34);
+
+  ctx.fillStyle = "#2d6a4f";
+  ctx.fillText(`Correct: ${gameState.correctCount}`, 320, 34);
+
+  ctx.fillStyle = "#c1121f";
+  ctx.fillText(`Incorrect: ${gameState.rejectedCount}`, 425, 34);
+
+  ctx.fillStyle = "#1f3d26";
+  ctx.textAlign = "right";
+  ctx.fillText(`Accuracy: ${accuracy}%`, CANVAS_WIDTH - 40, 34);
+
+  // Row 2: Progress bar toward level goal
+  const barX = 40;
+  const barY = 44;
+  const barW = CANVAS_WIDTH - 80;
+  const barH = 12;
+
+  ctx.fillStyle = "#e3ece4";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 6);
+  ctx.fill();
+
+  if (progress > 0) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, Math.max(12, barW * progress), barH, 6);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 10px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(
+    `Goal Progress: ${gameState.correctCount} / ${gameState.levelGoal}`,
+    CANVAS_WIDTH / 2,
+    53
+  );
+
+  ctx.restore();
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawTopHUD();
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Top-left & top-right HUD badges on the sorting mat
+  // Tolerance badge on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(
-    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
-    182,
-    110
-  );
-
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
 
