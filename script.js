@@ -81,6 +81,20 @@ const gameState = {
   },
   // Moving obstacles for Level 3
   obstacles: [],
+  // Spore contamination cycle system
+  contamination: {
+    active: false,
+    timer: 0,
+    safeDuration: 14,
+    activeDuration: 5,
+    spores: Array.from({ length: 18 }, (_, i) => ({
+      x: 170 + ((i * 53) % 450),
+      y: 120 + ((i * 37) % 240),
+      r: 3 + (i % 4),
+      speed: 18 + (i % 5) * 6,
+      phase: i * 0.7,
+    })),
+  },
 };
 
 // Accept and Reject sorting tray areas on the workstation
@@ -168,6 +182,8 @@ function setupMenuEvents() {
     gameState.tide.phase = "ebb";
     gameState.tide.timer = 0;
     gameState.tide.duration = gameState.selectedLevel === 3 ? 8 : 12;
+    gameState.contamination.active = false;
+    gameState.contamination.timer = 0;
     gameState.obstacles =
       gameState.selectedLevel === 3
         ? [
@@ -400,6 +416,34 @@ function update(deltaTime) {
       }
     }
 
+    // Update spore contamination cycle & animated spore particles
+    const contam = gameState.contamination;
+    contam.timer += deltaTime;
+    if (!contam.active && contam.timer >= contam.safeDuration) {
+      contam.active = true;
+      contam.timer = 0;
+      gameState.feedback = {
+        text: "Spore Contamination! Sorting paused briefly.",
+        type: "error",
+        timer: 2.0,
+      };
+    } else if (contam.active && contam.timer >= contam.activeDuration) {
+      contam.active = false;
+      contam.timer = 0;
+      gameState.feedback = {
+        text: "Safe Recovery Period — Sorting Resumed!",
+        type: "success",
+        timer: 2.0,
+      };
+    }
+
+    if (contam.active) {
+      for (const s of contam.spores) {
+        s.y += Math.sin(gameState.elapsedTime * 2 + s.phase) * s.speed * deltaTime;
+        s.x += Math.cos(gameState.elapsedTime * 1.5 + s.phase) * s.speed * 0.6 * deltaTime;
+      }
+    }
+
     if (gameState.timeRemaining > 0) {
       gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
     }
@@ -464,6 +508,15 @@ function getAlignmentStatus() {
  * Prevents sorting when outside the required tolerance.
  */
 function attemptMeasurement() {
+  if (gameState.contamination.active) {
+    gameState.feedback = {
+      text: "Contamination active! Wait for safe recovery.",
+      type: "error",
+      timer: 1.8,
+    };
+    return;
+  }
+
   const activePart = getActivePart();
   if (!activePart) {
     gameState.feedback = {
@@ -886,6 +939,40 @@ function drawMeasurementHUD() {
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
 
+  // Spore contamination visual zone & warning indicator
+  const contam = gameState.contamination;
+  if (contam.active) {
+    ctx.save();
+    ctx.fillStyle = "rgba(155, 114, 170, 0.22)";
+    ctx.beginPath();
+    ctx.roundRect(165, 86, CANVAS_WIDTH - 330, CANVAS_HEIGHT - 150, 12);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(155, 114, 170, 0.65)";
+    for (const s of contam.spores) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const leftSec = Math.ceil(contam.activeDuration - contam.timer);
+    ctx.fillStyle = "#5a189a";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `⚠ SPORE CONTAMINATION — Sorting Paused (${leftSec}s)`,
+      CANVAS_WIDTH / 2,
+      170
+    );
+    ctx.restore();
+  } else if (contam.safeDuration - contam.timer <= 3) {
+    const warnSec = Math.ceil(contam.safeDuration - contam.timer);
+    ctx.fillStyle = "#b45309";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`⚠ Spore surge in ${warnSec}s...`, CANVAS_WIDTH / 2, 170);
+  }
+
   // Feedback banner
   if (gameState.feedback.timer > 0) {
     const isSuccess = gameState.feedback.type === "success";
@@ -1227,6 +1314,40 @@ function drawMeasurementHUD() {
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
+
+  // Spore contamination visual zone & warning indicator
+  const contam = gameState.contamination;
+  if (contam.active) {
+    ctx.save();
+    ctx.fillStyle = "rgba(155, 114, 170, 0.22)";
+    ctx.beginPath();
+    ctx.roundRect(165, 86, CANVAS_WIDTH - 330, CANVAS_HEIGHT - 150, 12);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(155, 114, 170, 0.65)";
+    for (const s of contam.spores) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const leftSec = Math.ceil(contam.activeDuration - contam.timer);
+    ctx.fillStyle = "#5a189a";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `⚠ SPORE CONTAMINATION — Sorting Paused (${leftSec}s)`,
+      CANVAS_WIDTH / 2,
+      170
+    );
+    ctx.restore();
+  } else if (contam.safeDuration - contam.timer <= 3) {
+    const warnSec = Math.ceil(contam.safeDuration - contam.timer);
+    ctx.fillStyle = "#b45309";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`⚠ Spore surge in ${warnSec}s...`, CANVAS_WIDTH / 2, 170);
+  }
 
   // Feedback banner
   if (gameState.feedback.timer > 0) {
@@ -1631,6 +1752,40 @@ function drawMeasurementHUD() {
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
 
+  // Spore contamination visual zone & warning indicator
+  const contam = gameState.contamination;
+  if (contam.active) {
+    ctx.save();
+    ctx.fillStyle = "rgba(155, 114, 170, 0.22)";
+    ctx.beginPath();
+    ctx.roundRect(165, 86, CANVAS_WIDTH - 330, CANVAS_HEIGHT - 150, 12);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(155, 114, 170, 0.65)";
+    for (const s of contam.spores) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const leftSec = Math.ceil(contam.activeDuration - contam.timer);
+    ctx.fillStyle = "#5a189a";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `⚠ SPORE CONTAMINATION — Sorting Paused (${leftSec}s)`,
+      CANVAS_WIDTH / 2,
+      170
+    );
+    ctx.restore();
+  } else if (contam.safeDuration - contam.timer <= 3) {
+    const warnSec = Math.ceil(contam.safeDuration - contam.timer);
+    ctx.fillStyle = "#b45309";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`⚠ Spore surge in ${warnSec}s...`, CANVAS_WIDTH / 2, 170);
+  }
+
   // Feedback banner
   if (gameState.feedback.timer > 0) {
     const isSuccess = gameState.feedback.type === "success";
@@ -1913,6 +2068,40 @@ function drawMeasurementHUD() {
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
+
+  // Spore contamination visual zone & warning indicator
+  const contam = gameState.contamination;
+  if (contam.active) {
+    ctx.save();
+    ctx.fillStyle = "rgba(155, 114, 170, 0.22)";
+    ctx.beginPath();
+    ctx.roundRect(165, 86, CANVAS_WIDTH - 330, CANVAS_HEIGHT - 150, 12);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(155, 114, 170, 0.65)";
+    for (const s of contam.spores) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const leftSec = Math.ceil(contam.activeDuration - contam.timer);
+    ctx.fillStyle = "#5a189a";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `⚠ SPORE CONTAMINATION — Sorting Paused (${leftSec}s)`,
+      CANVAS_WIDTH / 2,
+      170
+    );
+    ctx.restore();
+  } else if (contam.safeDuration - contam.timer <= 3) {
+    const warnSec = Math.ceil(contam.safeDuration - contam.timer);
+    ctx.fillStyle = "#b45309";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`⚠ Spore surge in ${warnSec}s...`, CANVAS_WIDTH / 2, 170);
+  }
 
   // Feedback banner
   if (gameState.feedback.timer > 0) {
@@ -2202,6 +2391,40 @@ function drawMeasurementHUD() {
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
+
+  // Spore contamination visual zone & warning indicator
+  const contam = gameState.contamination;
+  if (contam.active) {
+    ctx.save();
+    ctx.fillStyle = "rgba(155, 114, 170, 0.22)";
+    ctx.beginPath();
+    ctx.roundRect(165, 86, CANVAS_WIDTH - 330, CANVAS_HEIGHT - 150, 12);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(155, 114, 170, 0.65)";
+    for (const s of contam.spores) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const leftSec = Math.ceil(contam.activeDuration - contam.timer);
+    ctx.fillStyle = "#5a189a";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `⚠ SPORE CONTAMINATION — Sorting Paused (${leftSec}s)`,
+      CANVAS_WIDTH / 2,
+      170
+    );
+    ctx.restore();
+  } else if (contam.safeDuration - contam.timer <= 3) {
+    const warnSec = Math.ceil(contam.safeDuration - contam.timer);
+    ctx.fillStyle = "#b45309";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`⚠ Spore surge in ${warnSec}s...`, CANVAS_WIDTH / 2, 170);
+  }
 
   // Feedback banner
   if (gameState.feedback.timer > 0) {
