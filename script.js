@@ -37,6 +37,18 @@ const gameState = {
     speedY: 8 + (i % 4) * 3,
     driftOffset: i * 0.8,
   })),
+  // Pressed flora caliper state
+  caliper: {
+    x: 260,
+    y: 230,
+    beamLength: 280,
+    minGap: 20,
+    maxGap: 240,
+    targetGap: 100,
+    currentGap: 100,
+    isDragging: false,
+    keys: { left: false, right: false },
+  },
 };
 
 // Menu & UI elements
@@ -129,6 +141,72 @@ function setupMenuEvents() {
 }
 
 /**
+ * Convert mouse event coordinates to logical canvas coordinates (800x500).
+ */
+function getCanvasCoords(event) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = CANVAS_WIDTH / rect.width;
+  const scaleY = CANVAS_HEIGHT / rect.height;
+  return {
+    x: (event.clientX - rect.left) * scaleX,
+    y: (event.clientY - rect.top) * scaleY,
+  };
+}
+
+/**
+ * Set up keyboard and mouse controls for the pressed flora caliper.
+ */
+function setupCaliperControls() {
+  window.addEventListener("keydown", (e) => {
+    if (gameState.currentScreen !== "playing") return;
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      gameState.caliper.keys.left = true;
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      gameState.caliper.keys.right = true;
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      gameState.caliper.keys.left = false;
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      gameState.caliper.keys.right = false;
+    }
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (gameState.currentScreen !== "playing") return;
+    const pos = getCanvasCoords(e);
+    const cal = gameState.caliper;
+    const rightArmX = cal.x + cal.currentGap;
+
+    // Check if user clicked near the movable right arm or beam
+    if (
+      Math.abs(pos.x - rightArmX) <= 26 &&
+      pos.y >= cal.y - 30 &&
+      pos.y <= cal.y + 85
+    ) {
+      cal.isDragging = true;
+      canvas.style.cursor = "ew-resize";
+    }
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    const cal = gameState.caliper;
+    if (!cal.isDragging) return;
+    const pos = getCanvasCoords(e);
+    cal.targetGap = Math.max(cal.minGap, Math.min(cal.maxGap, pos.x - cal.x));
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (gameState.caliper.isDragging) {
+      gameState.caliper.isDragging = false;
+      canvas.style.cursor = "default";
+    }
+  });
+}
+
+/**
  * Initialize the game, configure the canvas, and start the main loop.
  */
 function init() {
@@ -137,6 +215,7 @@ function init() {
   gameState.lastTime = performance.now();
   statusText.textContent = "Main Menu";
   setupMenuEvents();
+  setupCaliperControls();
 
   // Start the animation loop
   requestAnimationFrame(gameLoop);
@@ -177,6 +256,20 @@ function update(deltaTime) {
     }
     if (p.x < -10) p.x = CANVAS_WIDTH + 10;
     if (p.x > CANVAS_WIDTH + 10) p.x = -10;
+  }
+
+  // Update caliper movement smoothly
+  if (gameState.currentScreen === "playing") {
+    const cal = gameState.caliper;
+    const keyboardSpeed = 160; // px per second
+    if (cal.keys.left) {
+      cal.targetGap -= keyboardSpeed * deltaTime;
+    }
+    if (cal.keys.right) {
+      cal.targetGap += keyboardSpeed * deltaTime;
+    }
+    cal.targetGap = Math.max(cal.minGap, Math.min(cal.maxGap, cal.targetGap));
+    cal.currentGap += (cal.targetGap - cal.currentGap) * Math.min(1, deltaTime * 14);
   }
 }
 
@@ -428,6 +521,110 @@ function drawBackground() {
 }
 
 /**
+ * Draw the interactive pressed flora caliper with scale, arms, and alignment guides.
+ */
+function drawCaliper() {
+  const cal = gameState.caliper;
+  const x = cal.x;
+  const y = cal.y;
+  const rightX = x + cal.currentGap;
+  const mmValue = (cal.currentGap * 0.5).toFixed(1);
+
+  ctx.save();
+
+  // 1. Visible dashed alignment indicator lines from inner measuring tips
+  ctx.strokeStyle = "rgba(217, 119, 6, 0.55)";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(x, y + 68);
+  ctx.lineTo(x, y + 135);
+  ctx.moveTo(rightX, y + 68);
+  ctx.lineTo(rightX, y + 135);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 2. Main ruler beam
+  ctx.fillStyle = "#d9c79e";
+  ctx.strokeStyle = "#3b2c1e";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x - 16, y - 12, cal.beamLength + 32, 24, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // 3. Clear measurement scale ticks & labels (in mm)
+  ctx.fillStyle = "#3b2c1e";
+  ctx.font = "10px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  for (let px = 0; px <= cal.maxGap; px += 20) {
+    const tickX = x + px;
+    const isMajor = px % 40 === 0;
+    const tickHeight = isMajor ? 10 : 6;
+    ctx.beginPath();
+    ctx.moveTo(tickX, y + 12);
+    ctx.lineTo(tickX, y + 12 - tickHeight);
+    ctx.stroke();
+
+    if (isMajor) {
+      ctx.fillText(`${px * 0.5}`, tickX, y - 1);
+    }
+  }
+
+  // 4. Fixed left measuring arm
+  ctx.fillStyle = "#7a8b7d";
+  ctx.beginPath();
+  ctx.moveTo(x - 16, y - 12);
+  ctx.lineTo(x, y - 12);
+  ctx.lineTo(x, y + 68);
+  ctx.lineTo(x - 12, y + 54);
+  ctx.lineTo(x - 16, y + 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 5. Movable right measuring arm + knurled handle
+  ctx.fillStyle = cal.isDragging ? "#4a7c59" : "#5c7a62";
+  ctx.beginPath();
+  ctx.moveTo(rightX, y - 16);
+  ctx.lineTo(rightX + 18, y - 16);
+  ctx.lineTo(rightX + 18, y + 54);
+  ctx.lineTo(rightX, y + 68);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Thumb grip on movable arm
+  ctx.fillStyle = "#c97a4b";
+  ctx.beginPath();
+  ctx.roundRect(rightX + 4, y - 24, 10, 10, 3);
+  ctx.fill();
+  ctx.stroke();
+
+  // 6. Live measurement readout badge
+  ctx.fillStyle = "#244229";
+  ctx.beginPath();
+  ctx.roundRect(CANVAS_WIDTH / 2 - 48, y - 56, 96, 26, 6);
+  ctx.fill();
+
+  ctx.fillStyle = "#fffdf7";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`${mmValue} mm`, CANVAS_WIDTH / 2, y - 39);
+
+  // 7. Subtle control hint
+  ctx.fillStyle = "#556b57";
+  ctx.font = "12px Segoe UI, sans-serif";
+  ctx.fillText(
+    "Drag the right caliper arm or use ← / → (A / D) keys to adjust",
+    CANVAS_WIDTH / 2,
+    y + 158
+  );
+
+  ctx.restore();
+}
+
+/**
  * Draw the current frame onto the canvas.
  */
 function draw() {
@@ -435,19 +632,22 @@ function draw() {
 
   drawBackground();
 
-  // Draw active screen content
-  ctx.fillStyle = "#244229";
-  ctx.font = "bold 28px Segoe UI, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("Herbarium Caliper", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 15);
+  if (gameState.currentScreen === "playing") {
+    drawCaliper();
+  } else {
+    ctx.fillStyle = "#244229";
+    ctx.font = "bold 28px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Herbarium Caliper", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 15);
 
-  ctx.fillStyle = "#556b57";
-  ctx.font = "16px Segoe UI, sans-serif";
-  const subtitle =
-    gameState.currentScreen === "playing"
-      ? `Level ${gameState.selectedLevel} active — ready for gameplay.`
-      : "Canvas initialized and ready for development.";
-  ctx.fillText(subtitle, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 20);
+    ctx.fillStyle = "#556b57";
+    ctx.font = "16px Segoe UI, sans-serif";
+    ctx.fillText(
+      "Canvas initialized and ready for development.",
+      CANVAS_WIDTH / 2,
+      CANVAS_HEIGHT / 2 + 20
+    );
+  }
 }
 
 // Start the game once the page finishes loading
