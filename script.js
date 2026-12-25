@@ -73,6 +73,12 @@ const gameState = {
     speed: 65,
     beltOffset: 0,
   },
+  // Ebb and flood tide current mechanics
+  tide: {
+    phase: "ebb", // "ebb" (rightward +1) | "flood" (leftward -1)
+    timer: 0,
+    duration: 12,
+  },
 };
 
 // Accept and Reject sorting tray areas on the workstation
@@ -154,6 +160,8 @@ function setupMenuEvents() {
     gameState.conveyor.parts = [];
     gameState.conveyor.speed = gameState.selectedLevel === 1 ? 65 : 92;
     gameState.conveyor.spawnInterval = gameState.selectedLevel === 1 ? 2.8 : 2.0;
+    gameState.tide.phase = "ebb";
+    gameState.tide.timer = 0;
     gameState.toleranceMm =
       gameState.selectedLevel === 1 ? 3.5 : gameState.selectedLevel === 2 ? 2.2 : 1.6;
     mainMenu.classList.add("hidden");
@@ -537,7 +545,30 @@ function completeCurrentLevel() {
  */
 function updateConveyor(deltaTime) {
   const conv = gameState.conveyor;
-  conv.beltOffset = (conv.beltOffset + conv.speed * deltaTime) % 24;
+  const tide = gameState.tide;
+
+  // Automatic ebb/flood tide current changes on Level 2+
+  if (gameState.selectedLevel >= 2) {
+    tide.timer += deltaTime;
+    if (tide.timer >= tide.duration) {
+      tide.timer = 0;
+      tide.phase = tide.phase === "ebb" ? "flood" : "ebb";
+      gameState.feedback = {
+        text:
+          tide.phase === "ebb"
+            ? "Tide Shifted: EBB Current (→)"
+            : "Tide Shifted: FLOOD Current (←)",
+        type: "success",
+        timer: 2.0,
+      };
+    }
+  }
+
+  const direction = tide.phase === "ebb" ? 1 : -1;
+  const speedMultiplier = tide.phase === "ebb" ? 1.0 : 0.75;
+  const effectiveSpeed = conv.speed * speedMultiplier * direction;
+
+  conv.beltOffset = (conv.beltOffset + effectiveSpeed * deltaTime + 24) % 24;
 
   // In Level 1 (tutorial), spawn one incoming botanical part at a time
   if (gameState.selectedLevel === 1) {
@@ -570,13 +601,16 @@ function updateConveyor(deltaTime) {
         part.y += dy * Math.min(1, deltaTime * 8);
       }
     } else {
-      part.x += conv.speed * deltaTime;
+      part.x += effectiveSpeed * deltaTime;
     }
   }
 
-  // Remove parts that arrived at a tray or exited the right side of the sorting mat
+  // Remove parts that arrived at a tray or exited either side of the sorting mat
   conv.parts = conv.parts.filter(
-    (part) => !part.arrived && part.x - part.width / 2 < 650
+    (part) =>
+      !part.arrived &&
+      part.x - part.width / 2 < 650 &&
+      part.x + part.width / 2 > 140
   );
 }
 
@@ -777,11 +811,17 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance & Spore Contamination badges on the sorting mat
+  // Tolerance & Spore / Tide badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 12px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  if (gameState.selectedLevel >= 2) {
+    const isEbb = gameState.tide.phase === "ebb";
+    ctx.fillStyle = isEbb ? "#1d6f72" : "#2b59c3";
+    ctx.fillText(isEbb ? "Tide: EBB →" : "Tide: ← FLOOD", 182, 110);
+  } else {
+    ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  }
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
@@ -1113,11 +1153,17 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance & Spore Contamination badges on the sorting mat
+  // Tolerance & Spore / Tide badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 12px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  if (gameState.selectedLevel >= 2) {
+    const isEbb = gameState.tide.phase === "ebb";
+    ctx.fillStyle = isEbb ? "#1d6f72" : "#2b59c3";
+    ctx.fillText(isEbb ? "Tide: EBB →" : "Tide: ← FLOOD", 182, 110);
+  } else {
+    ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  }
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
@@ -1510,11 +1556,17 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance & Spore Contamination badges on the sorting mat
+  // Tolerance & Spore / Tide badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 12px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  if (gameState.selectedLevel >= 2) {
+    const isEbb = gameState.tide.phase === "ebb";
+    ctx.fillStyle = isEbb ? "#1d6f72" : "#2b59c3";
+    ctx.fillText(isEbb ? "Tide: EBB →" : "Tide: ← FLOOD", 182, 110);
+  } else {
+    ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  }
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
@@ -1767,11 +1819,17 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance & Spore Contamination badges on the sorting mat
+  // Tolerance & Spore / Tide badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 12px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  if (gameState.selectedLevel >= 2) {
+    const isEbb = gameState.tide.phase === "ebb";
+    ctx.fillStyle = isEbb ? "#1d6f72" : "#2b59c3";
+    ctx.fillText(isEbb ? "Tide: EBB →" : "Tide: ← FLOOD", 182, 110);
+  } else {
+    ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  }
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
@@ -2050,11 +2108,17 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance & Spore Contamination badges on the sorting mat
+  // Tolerance & Spore / Tide badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 12px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  if (gameState.selectedLevel >= 2) {
+    const isEbb = gameState.tide.phase === "ebb";
+    ctx.fillStyle = isEbb ? "#1d6f72" : "#2b59c3";
+    ctx.fillText(isEbb ? "Tide: EBB →" : "Tide: ← FLOOD", 182, 110);
+  } else {
+    ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+  }
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
