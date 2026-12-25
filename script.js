@@ -49,6 +49,14 @@ const gameState = {
     isDragging: false,
     keys: { left: false, right: false },
   },
+  // Exact width measurement & sorting state
+  score: 0,
+  toleranceMm: 3.0,
+  feedback: {
+    text: "",
+    type: "", // "success" | "error"
+    timer: 0,
+  },
   // Incoming botanical parts conveyor system
   conveyor: {
     parts: [],
@@ -118,6 +126,8 @@ function setupMenuEvents() {
   playBtn.addEventListener("click", () => {
     playClickSound();
     gameState.currentScreen = "playing";
+    gameState.toleranceMm =
+      gameState.selectedLevel === 1 ? 3.5 : gameState.selectedLevel === 2 ? 2.5 : 1.8;
     mainMenu.classList.add("hidden");
     backToMenuBtn.classList.remove("hidden");
     statusText.textContent = `Playing - Level ${gameState.selectedLevel}`;
@@ -180,6 +190,9 @@ function setupCaliperControls() {
       gameState.caliper.keys.left = true;
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
       gameState.caliper.keys.right = true;
+    } else if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      attemptMeasurement();
     }
   });
 
@@ -196,6 +209,12 @@ function setupCaliperControls() {
     const pos = getCanvasCoords(e);
     const cal = gameState.caliper;
     const rightArmX = cal.x + cal.currentGap;
+
+    // Check if user clicked the on-canvas "Measure & Sort" button
+    if (pos.x >= 320 && pos.x <= 480 && pos.y >= 412 && pos.y <= 446) {
+      attemptMeasurement();
+      return;
+    }
 
     // Check if user clicked near the movable right arm or beam
     if (
@@ -289,6 +308,67 @@ function update(deltaTime) {
     cal.currentGap += (cal.targetGap - cal.currentGap) * Math.min(1, deltaTime * 14);
 
     updateConveyor(deltaTime);
+
+    if (gameState.feedback.timer > 0) {
+      gameState.feedback.timer = Math.max(0, gameState.feedback.timer - deltaTime);
+    }
+  }
+}
+
+/**
+ * Find the closest unsorted botanical part near the caliper alignment zone.
+ */
+function getActivePart() {
+  const cal = gameState.caliper;
+  const caliperCenterX = cal.x + cal.currentGap / 2;
+  let closest = null;
+  let minDist = 110;
+
+  for (const part of gameState.conveyor.parts) {
+    if (part.sorted) continue;
+    const dist = Math.abs(part.x - caliperCenterX);
+    if (dist < minDist) {
+      minDist = dist;
+      closest = part;
+    }
+  }
+  return closest;
+}
+
+/**
+ * Compare the caliper's measured width against the active part's defined width.
+ * Prevents sorting when outside the required tolerance.
+ */
+function attemptMeasurement() {
+  const activePart = getActivePart();
+  if (!activePart) {
+    gameState.feedback = {
+      text: "Wait for a specimen to enter the caliper zone!",
+      type: "error",
+      timer: 2.0,
+    };
+    return;
+  }
+
+  const measuredMm = Number((gameState.caliper.currentGap * 0.5).toFixed(1));
+  const targetMm = activePart.widthMm;
+  const difference = Math.abs(measuredMm - targetMm);
+
+  if (difference <= gameState.toleranceMm) {
+    activePart.sorted = true;
+    gameState.score += 1;
+    gameState.feedback = {
+      text: `Correct! ${activePart.name} (${targetMm} mm) sorted.`,
+      type: "success",
+      timer: 2.2,
+    };
+    playClickSound();
+  } else {
+    gameState.feedback = {
+      text: `Incorrect! Measured ${measuredMm} mm, Target ${targetMm} mm (±${gameState.toleranceMm} mm).`,
+      type: "error",
+      timer: 2.5,
+    };
   }
 }
 
@@ -305,6 +385,8 @@ function spawnBotanicalPart() {
     x: 155, // Conveyor entrance on the left of the sorting mat
     y: 342,
     width,
+    widthMm: Number((width * 0.5).toFixed(1)),
+    sorted: false,
     name: template.name,
     color: template.color,
     shape: template.shape,
@@ -387,6 +469,73 @@ function drawPottedPlant(x, y, scale = 1, hasFlower = false, flowerColor = "#e76
   ctx.strokeRect(-16, -14, 32, 6);
 
   ctx.restore();
+
+  // Display defined width label below each unsorted part
+  if (!part.sorted) {
+    ctx.fillStyle = "#244229";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${part.widthMm} mm`, part.x, part.y + 32);
+  } else {
+    ctx.fillStyle = "#2d6a4f";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("✓ Sorted", part.x, part.y + 32);
+  }
+}
+
+/**
+ * Draw target width HUD, score, Measure & Sort button, and feedback banner.
+ */
+function drawMeasurementHUD() {
+  const activePart = getActivePart();
+
+  // Top-left & top-right HUD badges on the sorting mat
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+
+  ctx.textAlign = "right";
+  ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Target width readout
+  ctx.textAlign = "center";
+  ctx.fillStyle = activePart ? "#1f3d26" : "#6b7d6e";
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  const targetText = activePart
+    ? `Target: ${activePart.name} — ${activePart.widthMm} mm`
+    : "Target: Waiting for specimen...";
+  ctx.fillText(targetText, CANVAS_WIDTH / 2, 134);
+
+  // Clickable "Measure & Sort (Space)" button on workbench
+  ctx.fillStyle = "#3a5a40";
+  ctx.strokeStyle = "#244229";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(320, 412, 160, 34, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
+
+  // Feedback banner
+  if (gameState.feedback.timer > 0) {
+    const isSuccess = gameState.feedback.type === "success";
+    ctx.fillStyle = isSuccess ? "#d8f3dc" : "#ffe5e5";
+    ctx.strokeStyle = isSuccess ? "#2d6a4f" : "#c1121f";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(190, 456, 420, 30, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isSuccess ? "#1b4332" : "#9b0000";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(gameState.feedback.text, CANVAS_WIDTH / 2, 475);
+  }
 }
 
 /**
@@ -517,6 +666,73 @@ function drawLabEquipment() {
   ctx.stroke();
 
   ctx.restore();
+
+  // Display defined width label below each unsorted part
+  if (!part.sorted) {
+    ctx.fillStyle = "#244229";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${part.widthMm} mm`, part.x, part.y + 32);
+  } else {
+    ctx.fillStyle = "#2d6a4f";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("✓ Sorted", part.x, part.y + 32);
+  }
+}
+
+/**
+ * Draw target width HUD, score, Measure & Sort button, and feedback banner.
+ */
+function drawMeasurementHUD() {
+  const activePart = getActivePart();
+
+  // Top-left & top-right HUD badges on the sorting mat
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+
+  ctx.textAlign = "right";
+  ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Target width readout
+  ctx.textAlign = "center";
+  ctx.fillStyle = activePart ? "#1f3d26" : "#6b7d6e";
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  const targetText = activePart
+    ? `Target: ${activePart.name} — ${activePart.widthMm} mm`
+    : "Target: Waiting for specimen...";
+  ctx.fillText(targetText, CANVAS_WIDTH / 2, 134);
+
+  // Clickable "Measure & Sort (Space)" button on workbench
+  ctx.fillStyle = "#3a5a40";
+  ctx.strokeStyle = "#244229";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(320, 412, 160, 34, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
+
+  // Feedback banner
+  if (gameState.feedback.timer > 0) {
+    const isSuccess = gameState.feedback.type === "success";
+    ctx.fillStyle = isSuccess ? "#d8f3dc" : "#ffe5e5";
+    ctx.strokeStyle = isSuccess ? "#2d6a4f" : "#c1121f";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(190, 456, 420, 30, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isSuccess ? "#1b4332" : "#9b0000";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(gameState.feedback.text, CANVAS_WIDTH / 2, 475);
+  }
 }
 
 /**
@@ -681,6 +897,73 @@ function drawCaliper() {
   );
 
   ctx.restore();
+
+  // Display defined width label below each unsorted part
+  if (!part.sorted) {
+    ctx.fillStyle = "#244229";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${part.widthMm} mm`, part.x, part.y + 32);
+  } else {
+    ctx.fillStyle = "#2d6a4f";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("✓ Sorted", part.x, part.y + 32);
+  }
+}
+
+/**
+ * Draw target width HUD, score, Measure & Sort button, and feedback banner.
+ */
+function drawMeasurementHUD() {
+  const activePart = getActivePart();
+
+  // Top-left & top-right HUD badges on the sorting mat
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+
+  ctx.textAlign = "right";
+  ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Target width readout
+  ctx.textAlign = "center";
+  ctx.fillStyle = activePart ? "#1f3d26" : "#6b7d6e";
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  const targetText = activePart
+    ? `Target: ${activePart.name} — ${activePart.widthMm} mm`
+    : "Target: Waiting for specimen...";
+  ctx.fillText(targetText, CANVAS_WIDTH / 2, 134);
+
+  // Clickable "Measure & Sort (Space)" button on workbench
+  ctx.fillStyle = "#3a5a40";
+  ctx.strokeStyle = "#244229";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(320, 412, 160, 34, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
+
+  // Feedback banner
+  if (gameState.feedback.timer > 0) {
+    const isSuccess = gameState.feedback.type === "success";
+    ctx.fillStyle = isSuccess ? "#d8f3dc" : "#ffe5e5";
+    ctx.strokeStyle = isSuccess ? "#2d6a4f" : "#c1121f";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(190, 456, 420, 30, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isSuccess ? "#1b4332" : "#9b0000";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(gameState.feedback.text, CANVAS_WIDTH / 2, 475);
+  }
 }
 
 /**
@@ -725,6 +1008,73 @@ function drawConveyorAndParts() {
   }
 
   ctx.restore();
+
+  // Display defined width label below each unsorted part
+  if (!part.sorted) {
+    ctx.fillStyle = "#244229";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${part.widthMm} mm`, part.x, part.y + 32);
+  } else {
+    ctx.fillStyle = "#2d6a4f";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("✓ Sorted", part.x, part.y + 32);
+  }
+}
+
+/**
+ * Draw target width HUD, score, Measure & Sort button, and feedback banner.
+ */
+function drawMeasurementHUD() {
+  const activePart = getActivePart();
+
+  // Top-left & top-right HUD badges on the sorting mat
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+
+  ctx.textAlign = "right";
+  ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Target width readout
+  ctx.textAlign = "center";
+  ctx.fillStyle = activePart ? "#1f3d26" : "#6b7d6e";
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  const targetText = activePart
+    ? `Target: ${activePart.name} — ${activePart.widthMm} mm`
+    : "Target: Waiting for specimen...";
+  ctx.fillText(targetText, CANVAS_WIDTH / 2, 134);
+
+  // Clickable "Measure & Sort (Space)" button on workbench
+  ctx.fillStyle = "#3a5a40";
+  ctx.strokeStyle = "#244229";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(320, 412, 160, 34, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
+
+  // Feedback banner
+  if (gameState.feedback.timer > 0) {
+    const isSuccess = gameState.feedback.type === "success";
+    ctx.fillStyle = isSuccess ? "#d8f3dc" : "#ffe5e5";
+    ctx.strokeStyle = isSuccess ? "#2d6a4f" : "#c1121f";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(190, 456, 420, 30, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isSuccess ? "#1b4332" : "#9b0000";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(gameState.feedback.text, CANVAS_WIDTH / 2, 475);
+  }
 }
 
 /**
@@ -802,6 +1152,73 @@ function drawBotanicalPart(part) {
   }
 
   ctx.restore();
+
+  // Display defined width label below each unsorted part
+  if (!part.sorted) {
+    ctx.fillStyle = "#244229";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${part.widthMm} mm`, part.x, part.y + 32);
+  } else {
+    ctx.fillStyle = "#2d6a4f";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("✓ Sorted", part.x, part.y + 32);
+  }
+}
+
+/**
+ * Draw target width HUD, score, Measure & Sort button, and feedback banner.
+ */
+function drawMeasurementHUD() {
+  const activePart = getActivePart();
+
+  // Top-left & top-right HUD badges on the sorting mat
+  ctx.fillStyle = "#244229";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+
+  ctx.textAlign = "right";
+  ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Target width readout
+  ctx.textAlign = "center";
+  ctx.fillStyle = activePart ? "#1f3d26" : "#6b7d6e";
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  const targetText = activePart
+    ? `Target: ${activePart.name} — ${activePart.widthMm} mm`
+    : "Target: Waiting for specimen...";
+  ctx.fillText(targetText, CANVAS_WIDTH / 2, 134);
+
+  // Clickable "Measure & Sort (Space)" button on workbench
+  ctx.fillStyle = "#3a5a40";
+  ctx.strokeStyle = "#244229";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(320, 412, 160, 34, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.fillText("Measure & Sort (Space)", CANVAS_WIDTH / 2, 434);
+
+  // Feedback banner
+  if (gameState.feedback.timer > 0) {
+    const isSuccess = gameState.feedback.type === "success";
+    ctx.fillStyle = isSuccess ? "#d8f3dc" : "#ffe5e5";
+    ctx.strokeStyle = isSuccess ? "#2d6a4f" : "#c1121f";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(190, 456, 420, 30, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isSuccess ? "#1b4332" : "#9b0000";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(gameState.feedback.text, CANVAS_WIDTH / 2, 475);
+  }
 }
 
 /**
@@ -815,6 +1232,7 @@ function draw() {
   if (gameState.currentScreen === "playing") {
     drawConveyorAndParts();
     drawCaliper();
+    drawMeasurementHUD();
   } else {
     ctx.fillStyle = "#244229";
     ctx.font = "bold 28px Segoe UI, sans-serif";
