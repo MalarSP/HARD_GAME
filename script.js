@@ -51,7 +51,9 @@ const gameState = {
   },
   // Exact width measurement & sorting state
   score: 0,
+  rejectedCount: 0,
   toleranceMm: 3.0,
+  trayPulse: { accept: 0, reject: 0 },
   feedback: {
     text: "",
     type: "", // "success" | "error"
@@ -66,6 +68,10 @@ const gameState = {
     beltOffset: 0,
   },
 };
+
+// Accept and Reject sorting tray areas on the workstation
+const REJECT_TRAY = { x: 185, y: 382, w: 115, h: 46, label: "REJECT" };
+const ACCEPT_TRAY = { x: 500, y: 382, w: 115, h: 46, label: "ACCEPT" };
 
 // Distinct pressed flora part definitions with different widths and shapes
 const BOTANICAL_TYPES = [
@@ -312,6 +318,12 @@ function update(deltaTime) {
     if (gameState.feedback.timer > 0) {
       gameState.feedback.timer = Math.max(0, gameState.feedback.timer - deltaTime);
     }
+    if (gameState.trayPulse.accept > 0) {
+      gameState.trayPulse.accept = Math.max(0, gameState.trayPulse.accept - deltaTime * 3);
+    }
+    if (gameState.trayPulse.reject > 0) {
+      gameState.trayPulse.reject = Math.max(0, gameState.trayPulse.reject - deltaTime * 3);
+    }
   }
 }
 
@@ -375,16 +387,20 @@ function attemptMeasurement() {
 
   if (difference <= gameState.toleranceMm) {
     activePart.sorted = true;
+    activePart.sortTarget = "accept";
     gameState.score += 1;
     gameState.feedback = {
-      text: `Correct! ${activePart.name} (${targetMm} mm) sorted.`,
+      text: `Accepted! ${activePart.name} (${targetMm} mm) sorted.`,
       type: "success",
       timer: 2.2,
     };
     playClickSound();
   } else {
+    activePart.sorted = true;
+    activePart.sortTarget = "reject";
+    gameState.rejectedCount += 1;
     gameState.feedback = {
-      text: `Incorrect! Measured ${measuredMm} mm, Target ${targetMm} mm (±${gameState.toleranceMm} mm).`,
+      text: `Rejected! Measured ${measuredMm} mm, Target ${targetMm} mm (±${gameState.toleranceMm} mm).`,
       type: "error",
       timer: 2.5,
     };
@@ -426,11 +442,31 @@ function updateConveyor(deltaTime) {
   }
 
   for (const part of conv.parts) {
-    part.x += conv.speed * deltaTime;
+    if (part.sorted && part.sortTarget) {
+      const tray = part.sortTarget === "accept" ? ACCEPT_TRAY : REJECT_TRAY;
+      const targetX = tray.x + tray.w / 2;
+      const targetY = tray.y + tray.h / 2;
+      const dx = targetX - part.x;
+      const dy = targetY - part.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist < 12) {
+        // Collision with sorting tray: trigger pulse and mark for removal
+        part.arrived = true;
+        gameState.trayPulse[part.sortTarget] = 1;
+      } else {
+        part.x += dx * Math.min(1, deltaTime * 8);
+        part.y += dy * Math.min(1, deltaTime * 8);
+      }
+    } else {
+      part.x += conv.speed * deltaTime;
+    }
   }
 
-  // Remove parts after they exit the right side of the sorting mat
-  conv.parts = conv.parts.filter((part) => part.x - part.width / 2 < 650);
+  // Remove parts that arrived at a tray or exited the right side of the sorting mat
+  conv.parts = conv.parts.filter(
+    (part) => !part.arrived && part.x - part.width / 2 < 650
+  );
 }
 
 /**
@@ -504,16 +540,67 @@ function drawPottedPlant(x, y, scale = 1, hasFlower = false, flowerColor = "#e76
 }
 
 /**
+ * Draw the Accept and Reject sorting trays with arrival pulse feedback.
+ */
+function drawSortingTrays() {
+  const trays = [
+    {
+      ...REJECT_TRAY,
+      fill: "#fde8e8",
+      stroke: "#c1121f",
+      text: "#9b0000",
+      pulse: gameState.trayPulse.reject,
+    },
+    {
+      ...ACCEPT_TRAY,
+      fill: "#d8f3dc",
+      stroke: "#2d6a4f",
+      text: "#1b4332",
+      pulse: gameState.trayPulse.accept,
+    },
+  ];
+
+  for (const tray of trays) {
+    ctx.save();
+    const expand = tray.pulse * 4;
+    ctx.fillStyle = tray.fill;
+    ctx.strokeStyle = tray.stroke;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(
+      tray.x - expand / 2,
+      tray.y - expand / 2,
+      tray.w + expand,
+      tray.h + expand,
+      8
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = tray.text;
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(tray.label, tray.x + tray.w / 2, tray.y + 28);
+    ctx.restore();
+  }
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawSortingTrays();
   const activePart = getActivePart();
 
   // Top-left & top-right HUD badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+  ctx.fillText(
+    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
+    182,
+    110
+  );
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
@@ -701,16 +788,67 @@ function drawLabEquipment() {
 }
 
 /**
+ * Draw the Accept and Reject sorting trays with arrival pulse feedback.
+ */
+function drawSortingTrays() {
+  const trays = [
+    {
+      ...REJECT_TRAY,
+      fill: "#fde8e8",
+      stroke: "#c1121f",
+      text: "#9b0000",
+      pulse: gameState.trayPulse.reject,
+    },
+    {
+      ...ACCEPT_TRAY,
+      fill: "#d8f3dc",
+      stroke: "#2d6a4f",
+      text: "#1b4332",
+      pulse: gameState.trayPulse.accept,
+    },
+  ];
+
+  for (const tray of trays) {
+    ctx.save();
+    const expand = tray.pulse * 4;
+    ctx.fillStyle = tray.fill;
+    ctx.strokeStyle = tray.stroke;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(
+      tray.x - expand / 2,
+      tray.y - expand / 2,
+      tray.w + expand,
+      tray.h + expand,
+      8
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = tray.text;
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(tray.label, tray.x + tray.w / 2, tray.y + 28);
+    ctx.restore();
+  }
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawSortingTrays();
   const activePart = getActivePart();
 
   // Top-left & top-right HUD badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+  ctx.fillText(
+    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
+    182,
+    110
+  );
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
@@ -959,16 +1097,67 @@ function drawCaliper() {
 }
 
 /**
+ * Draw the Accept and Reject sorting trays with arrival pulse feedback.
+ */
+function drawSortingTrays() {
+  const trays = [
+    {
+      ...REJECT_TRAY,
+      fill: "#fde8e8",
+      stroke: "#c1121f",
+      text: "#9b0000",
+      pulse: gameState.trayPulse.reject,
+    },
+    {
+      ...ACCEPT_TRAY,
+      fill: "#d8f3dc",
+      stroke: "#2d6a4f",
+      text: "#1b4332",
+      pulse: gameState.trayPulse.accept,
+    },
+  ];
+
+  for (const tray of trays) {
+    ctx.save();
+    const expand = tray.pulse * 4;
+    ctx.fillStyle = tray.fill;
+    ctx.strokeStyle = tray.stroke;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(
+      tray.x - expand / 2,
+      tray.y - expand / 2,
+      tray.w + expand,
+      tray.h + expand,
+      8
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = tray.text;
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(tray.label, tray.x + tray.w / 2, tray.y + 28);
+    ctx.restore();
+  }
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawSortingTrays();
   const activePart = getActivePart();
 
   // Top-left & top-right HUD badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+  ctx.fillText(
+    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
+    182,
+    110
+  );
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
@@ -1070,16 +1259,67 @@ function drawConveyorAndParts() {
 }
 
 /**
+ * Draw the Accept and Reject sorting trays with arrival pulse feedback.
+ */
+function drawSortingTrays() {
+  const trays = [
+    {
+      ...REJECT_TRAY,
+      fill: "#fde8e8",
+      stroke: "#c1121f",
+      text: "#9b0000",
+      pulse: gameState.trayPulse.reject,
+    },
+    {
+      ...ACCEPT_TRAY,
+      fill: "#d8f3dc",
+      stroke: "#2d6a4f",
+      text: "#1b4332",
+      pulse: gameState.trayPulse.accept,
+    },
+  ];
+
+  for (const tray of trays) {
+    ctx.save();
+    const expand = tray.pulse * 4;
+    ctx.fillStyle = tray.fill;
+    ctx.strokeStyle = tray.stroke;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(
+      tray.x - expand / 2,
+      tray.y - expand / 2,
+      tray.w + expand,
+      tray.h + expand,
+      8
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = tray.text;
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(tray.label, tray.x + tray.w / 2, tray.y + 28);
+    ctx.restore();
+  }
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawSortingTrays();
   const activePart = getActivePart();
 
   // Top-left & top-right HUD badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+  ctx.fillText(
+    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
+    182,
+    110
+  );
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
@@ -1214,16 +1454,67 @@ function drawBotanicalPart(part) {
 }
 
 /**
+ * Draw the Accept and Reject sorting trays with arrival pulse feedback.
+ */
+function drawSortingTrays() {
+  const trays = [
+    {
+      ...REJECT_TRAY,
+      fill: "#fde8e8",
+      stroke: "#c1121f",
+      text: "#9b0000",
+      pulse: gameState.trayPulse.reject,
+    },
+    {
+      ...ACCEPT_TRAY,
+      fill: "#d8f3dc",
+      stroke: "#2d6a4f",
+      text: "#1b4332",
+      pulse: gameState.trayPulse.accept,
+    },
+  ];
+
+  for (const tray of trays) {
+    ctx.save();
+    const expand = tray.pulse * 4;
+    ctx.fillStyle = tray.fill;
+    ctx.strokeStyle = tray.stroke;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(
+      tray.x - expand / 2,
+      tray.y - expand / 2,
+      tray.w + expand,
+      tray.h + expand,
+      8
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = tray.text;
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(tray.label, tray.x + tray.w / 2, tray.y + 28);
+    ctx.restore();
+  }
+}
+
+/**
  * Draw target width HUD, score, Measure & Sort button, and feedback banner.
  */
 function drawMeasurementHUD() {
+  drawSortingTrays();
   const activePart = getActivePart();
 
   // Top-left & top-right HUD badges on the sorting mat
   ctx.fillStyle = "#244229";
   ctx.font = "bold 13px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Sorted: ${gameState.score}`, 182, 110);
+  ctx.fillText(
+    `Accepted: ${gameState.score}  |  Rejected: ${gameState.rejectedCount}`,
+    182,
+    110
+  );
 
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
