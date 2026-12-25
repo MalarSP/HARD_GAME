@@ -79,6 +79,8 @@ const gameState = {
     timer: 0,
     duration: 12,
   },
+  // Moving obstacles for Level 3
+  obstacles: [],
 };
 
 // Accept and Reject sorting tray areas on the workstation
@@ -153,17 +155,28 @@ function setupMenuEvents() {
     gameState.score = 0;
     gameState.correctCount = 0;
     gameState.rejectedCount = 0;
-    gameState.levelGoal = gameState.selectedLevel === 1 ? 5 : 10;
-    gameState.timeRemaining = 60;
+    gameState.levelGoal =
+      gameState.selectedLevel === 1 ? 5 : gameState.selectedLevel === 2 ? 10 : 12;
+    gameState.timeRemaining = gameState.selectedLevel === 3 ? 45 : 60;
     gameState.sporeLevel = 0;
     gameState.activeLane = 0;
     gameState.conveyor.parts = [];
-    gameState.conveyor.speed = gameState.selectedLevel === 1 ? 65 : 92;
-    gameState.conveyor.spawnInterval = gameState.selectedLevel === 1 ? 2.8 : 2.0;
+    gameState.conveyor.speed =
+      gameState.selectedLevel === 1 ? 65 : gameState.selectedLevel === 2 ? 92 : 118;
+    gameState.conveyor.spawnInterval =
+      gameState.selectedLevel === 1 ? 2.8 : gameState.selectedLevel === 2 ? 2.0 : 1.35;
     gameState.tide.phase = "ebb";
     gameState.tide.timer = 0;
+    gameState.tide.duration = gameState.selectedLevel === 3 ? 8 : 12;
+    gameState.obstacles =
+      gameState.selectedLevel === 3
+        ? [
+            { x: 310, y: 315, baseY: 315, radius: 13, speed: 2.4, phase: 0 },
+            { x: 490, y: 335, baseY: 335, radius: 13, speed: 2.8, phase: 1.8 },
+          ]
+        : [];
     gameState.toleranceMm =
-      gameState.selectedLevel === 1 ? 3.5 : gameState.selectedLevel === 2 ? 2.2 : 1.6;
+      gameState.selectedLevel === 1 ? 3.5 : gameState.selectedLevel === 2 ? 2.2 : 1.5;
     mainMenu.classList.add("hidden");
     levelCompleteModal.classList.add("hidden");
     backToMenuBtn.classList.remove("hidden");
@@ -379,6 +392,13 @@ function update(deltaTime) {
     cal.currentGap += (cal.targetGap - cal.currentGap) * Math.min(1, deltaTime * 14);
 
     updateConveyor(deltaTime);
+
+    // Update moving obstacles on Level 3
+    if (gameState.selectedLevel === 3) {
+      for (const obs of gameState.obstacles) {
+        obs.y = obs.baseY + Math.sin(gameState.elapsedTime * obs.speed + obs.phase) * 32;
+      }
+    }
 
     if (gameState.timeRemaining > 0) {
       gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
@@ -1674,6 +1694,26 @@ function drawConveyorAndParts() {
 
   for (const part of conv.parts) {
     drawBotanicalPart(part);
+  }
+
+  // Draw moving obstacles on Level 3
+  if (gameState.selectedLevel === 3) {
+    for (const obs of gameState.obstacles) {
+      ctx.save();
+      ctx.fillStyle = "#8c5a3c";
+      ctx.strokeStyle = "#3b2c1e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#c97a4b";
+      ctx.beginPath();
+      ctx.arc(obs.x - 3, obs.y - 3, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   ctx.restore();
