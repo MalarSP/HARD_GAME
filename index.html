@@ -57,6 +57,9 @@
             <button type="button" id="soundToggleBtn" class="btn btn-secondary" aria-pressed="true">
               Sound: ON
             </button>
+            <button type="button" id="musicToggleBtn" class="btn btn-secondary" aria-pressed="false">
+              Music: OFF
+            </button>
           </div>
         </div>
       </section>
@@ -86,10 +89,36 @@
           </div>
         </div>
       </div>
+      <!-- Pause Modal -->
+      <div id="pauseModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="modal-card">
+          <h3 id="pauseTitle">Game Paused</h3>
+          <p class="menu-subtitle">Take a breath in the greenhouse.</p>
+          <div class="menu-actions">
+            <button type="button" id="resumeBtn" class="btn btn-primary">Resume</button>
+            <button type="button" id="pauseRestartBtn" class="btn btn-secondary">Restart Level</button>
+            <button type="button" id="pauseMenuBtn" class="btn btn-secondary">Main Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Modal -->
+      <div id="gameOverModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
+        <div class="modal-card">
+          <span class="greenhouse-badge">Time Expired</span>
+          <h3 id="gameOverTitle">Game Over</h3>
+          <p id="gameOverStats" class="menu-subtitle">You ran out of time!</p>
+          <div class="menu-actions">
+            <button type="button" id="gameOverRestartBtn" class="btn btn-primary">Restart Level</button>
+            <button type="button" id="gameOverMenuBtn" class="btn btn-secondary">Main Menu</button>
+          </div>
+        </div>
+      </div>
     </main>
 
     <footer class="game-footer">
       <p>Status: <span id="statusText">Initialized</span></p>
+      <button type="button" id="pauseBtn" class="btn-link hidden">Pause</button>
       <button type="button" id="backToMenuBtn" class="btn-link hidden">Back to Menu</button>
     </footer>
   </div>

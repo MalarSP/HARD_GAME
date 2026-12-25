@@ -30,6 +30,7 @@ const gameState = {
   selectedLevel: 1,
   unlockedLevel: 1,
   soundEnabled: true,
+  musicEnabled: false,
   // Ambient floating particles for subtle greenhouse atmosphere
   particles: Array.from({ length: 14 }, (_, i) => ({
     x: (i * 67) % CANVAS_WIDTH,
@@ -115,8 +116,18 @@ const mainMenu = document.getElementById("mainMenu");
 const playBtn = document.getElementById("playBtn");
 const instructionsBtn = document.getElementById("instructionsBtn");
 const soundToggleBtn = document.getElementById("soundToggleBtn");
+const musicToggleBtn = document.getElementById("musicToggleBtn");
 const instructionsModal = document.getElementById("instructionsModal");
 const closeInstructionsBtn = document.getElementById("closeInstructionsBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const pauseModal = document.getElementById("pauseModal");
+const resumeBtn = document.getElementById("resumeBtn");
+const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+const pauseMenuBtn = document.getElementById("pauseMenuBtn");
+const gameOverModal = document.getElementById("gameOverModal");
+const gameOverStats = document.getElementById("gameOverStats");
+const gameOverRestartBtn = document.getElementById("gameOverRestartBtn");
+const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
 const backToMenuBtn = document.getElementById("backToMenuBtn");
 const levelCompleteModal = document.getElementById("levelCompleteModal");
 const levelCompleteTitle = document.getElementById("levelCompleteTitle");
@@ -196,9 +207,145 @@ function saveUnlockedProgress() {
   }
 }
 
+let musicInterval = null;
+
 /**
- * Set up all main menu, level selection, and modal button events.
+ * Toggle gentle ambient greenhouse background music using Web Audio API.
  */
+function updateBackgroundMusic() {
+  if (musicInterval) {
+    clearInterval(musicInterval);
+    musicInterval = null;
+  }
+  if (!gameState.musicEnabled) return;
+
+  const notes = [261.63, 329.63, 392.0, 523.25]; // C4, E4, G4, C5
+  let step = 0;
+  musicInterval = setInterval(() => {
+    if (!gameState.musicEnabled) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctxAudio = new AudioCtx();
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(notes[step % notes.length], ctxAudio.currentTime);
+    gain.gain.setValueAtTime(0.02, ctxAudio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctxAudio.currentTime + 0.6);
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+    osc.start();
+    osc.stop(ctxAudio.currentTime + 0.6);
+    step++;
+  }, 900);
+}
+
+/**
+ * Start or restart the currently selected level, resetting all level state.
+ */
+function startSelectedLevel() {
+  gameState.currentScreen = "playing";
+  gameState.score = 0;
+  gameState.correctCount = 0;
+  gameState.rejectedCount = 0;
+  gameState.levelGoal =
+    gameState.selectedLevel === 1
+      ? 5
+      : gameState.selectedLevel === 2
+      ? 10
+      : gameState.selectedLevel === 3
+      ? 12
+      : gameState.selectedLevel === 4
+      ? 15
+      : 18;
+  gameState.timeRemaining =
+    gameState.selectedLevel === 5
+      ? 38
+      : gameState.selectedLevel === 4
+      ? 40
+      : gameState.selectedLevel === 3
+      ? 45
+      : 60;
+  gameState.sporeLevel = 0;
+  gameState.activeLane = 0;
+  gameState.conveyor.parts = [];
+  gameState.conveyor.spawnTimer = 1.8;
+  gameState.conveyor.speed =
+    gameState.selectedLevel === 1
+      ? 65
+      : gameState.selectedLevel === 2
+      ? 92
+      : gameState.selectedLevel === 3
+      ? 118
+      : gameState.selectedLevel === 4
+      ? 142
+      : 165;
+  gameState.conveyor.spawnInterval =
+    gameState.selectedLevel === 1
+      ? 2.8
+      : gameState.selectedLevel === 2
+      ? 2.0
+      : gameState.selectedLevel === 3
+      ? 1.35
+      : gameState.selectedLevel === 4
+      ? 1.1
+      : 0.9;
+  gameState.tide.phase = "ebb";
+  gameState.tide.timer = 0;
+  gameState.tide.duration =
+    gameState.selectedLevel === 5
+      ? 5
+      : gameState.selectedLevel === 4
+      ? 6
+      : gameState.selectedLevel === 3
+      ? 8
+      : 12;
+  gameState.contamination.active = false;
+  gameState.contamination.timer = 0;
+  gameState.contamination.safeDuration =
+    gameState.selectedLevel === 5 ? 9 : gameState.selectedLevel === 4 ? 10 : 14;
+  gameState.contamination.activeDuration = gameState.selectedLevel >= 4 ? 6 : 5;
+  gameState.feedback = { text: "", type: "", timer: 0 };
+  gameState.obstacles =
+    gameState.selectedLevel >= 3
+      ? [
+          { x: 310, y: 315, baseY: 315, radius: 13, speed: 2.4, phase: 0 },
+          { x: 490, y: 335, baseY: 335, radius: 13, speed: 2.8, phase: 1.8 },
+        ]
+      : [];
+  gameState.toleranceMm =
+    gameState.selectedLevel === 1
+      ? 3.5
+      : gameState.selectedLevel === 2
+      ? 2.2
+      : gameState.selectedLevel === 3
+      ? 1.5
+      : gameState.selectedLevel === 4
+      ? 1.2
+      : 1.0;
+
+  mainMenu.classList.add("hidden");
+  levelCompleteModal.classList.add("hidden");
+  pauseModal.classList.add("hidden");
+  gameOverModal.classList.add("hidden");
+  pauseBtn.classList.remove("hidden");
+  backToMenuBtn.classList.remove("hidden");
+  statusText.textContent = `Playing - Level ${gameState.selectedLevel}`;
+}
+
+/**
+ * Return to the main menu from any screen.
+ */
+function returnToMainMenu() {
+  gameState.currentScreen = "menu";
+  mainMenu.classList.remove("hidden");
+  levelCompleteModal.classList.add("hidden");
+  pauseModal.classList.add("hidden");
+  gameOverModal.classList.add("hidden");
+  pauseBtn.classList.add("hidden");
+  backToMenuBtn.classList.add("hidden");
+  statusText.textContent = "Main Menu";
+}
 function setupMenuEvents() {
   levelButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -210,90 +357,6 @@ function setupMenuEvents() {
       playClickSound();
     });
   });
-
-  function startSelectedLevel() {
-    gameState.currentScreen = "playing";
-    gameState.score = 0;
-    gameState.correctCount = 0;
-    gameState.rejectedCount = 0;
-    gameState.levelGoal =
-      gameState.selectedLevel === 1
-        ? 5
-        : gameState.selectedLevel === 2
-        ? 10
-        : gameState.selectedLevel === 3
-        ? 12
-        : gameState.selectedLevel === 4
-        ? 15
-        : 18;
-    gameState.timeRemaining =
-      gameState.selectedLevel === 5
-        ? 38
-        : gameState.selectedLevel === 4
-        ? 40
-        : gameState.selectedLevel === 3
-        ? 45
-        : 60;
-    gameState.sporeLevel = 0;
-    gameState.activeLane = 0;
-    gameState.conveyor.parts = [];
-    gameState.conveyor.speed =
-      gameState.selectedLevel === 1
-        ? 65
-        : gameState.selectedLevel === 2
-        ? 92
-        : gameState.selectedLevel === 3
-        ? 118
-        : gameState.selectedLevel === 4
-        ? 142
-        : 165;
-    gameState.conveyor.spawnInterval =
-      gameState.selectedLevel === 1
-        ? 2.8
-        : gameState.selectedLevel === 2
-        ? 2.0
-        : gameState.selectedLevel === 3
-        ? 1.35
-        : gameState.selectedLevel === 4
-        ? 1.1
-        : 0.9;
-    gameState.tide.phase = "ebb";
-    gameState.tide.timer = 0;
-    gameState.tide.duration =
-      gameState.selectedLevel === 5
-        ? 5
-        : gameState.selectedLevel === 4
-        ? 6
-        : gameState.selectedLevel === 3
-        ? 8
-        : 12;
-    gameState.contamination.active = false;
-    gameState.contamination.timer = 0;
-    gameState.contamination.safeDuration =
-      gameState.selectedLevel === 5 ? 9 : gameState.selectedLevel === 4 ? 10 : 14;
-    gameState.contamination.activeDuration = gameState.selectedLevel >= 4 ? 6 : 5;
-    gameState.obstacles =
-      gameState.selectedLevel >= 3
-        ? [
-            { x: 310, y: 315, baseY: 315, radius: 13, speed: 2.4, phase: 0 },
-            { x: 490, y: 335, baseY: 335, radius: 13, speed: 2.8, phase: 1.8 },
-          ]
-        : [];
-    gameState.toleranceMm =
-      gameState.selectedLevel === 1
-        ? 3.5
-        : gameState.selectedLevel === 2
-        ? 2.2
-        : gameState.selectedLevel === 3
-        ? 1.5
-        : gameState.selectedLevel === 4
-        ? 1.2
-        : 1.0;
-    mainMenu.classList.add("hidden");
-    levelCompleteModal.classList.add("hidden");
-    backToMenuBtn.classList.remove("hidden");
-    statusText.textContent = `Playing - Level ${gameState.selectedLevel}`;
-  }
 
   playBtn.addEventListener("click", () => {
     playClickSound();
@@ -310,11 +373,49 @@ function setupMenuEvents() {
 
   completeMenuBtn.addEventListener("click", () => {
     playClickSound();
-    gameState.currentScreen = "menu";
-    levelCompleteModal.classList.add("hidden");
-    mainMenu.classList.remove("hidden");
-    backToMenuBtn.classList.add("hidden");
-    statusText.textContent = "Main Menu";
+    returnToMainMenu();
+  });
+
+  pauseBtn.addEventListener("click", () => {
+    if (gameState.currentScreen !== "playing") return;
+    playClickSound();
+    gameState.currentScreen = "paused";
+    pauseModal.classList.remove("hidden");
+    statusText.textContent = "Paused";
+  });
+
+  resumeBtn.addEventListener("click", () => {
+    playClickSound();
+    gameState.currentScreen = "playing";
+    pauseModal.classList.add("hidden");
+    statusText.textContent = `Playing - Level ${gameState.selectedLevel}`;
+  });
+
+  pauseRestartBtn.addEventListener("click", () => {
+    playClickSound();
+    startSelectedLevel();
+  });
+
+  pauseMenuBtn.addEventListener("click", () => {
+    playClickSound();
+    returnToMainMenu();
+  });
+
+  gameOverRestartBtn.addEventListener("click", () => {
+    playClickSound();
+    startSelectedLevel();
+  });
+
+  gameOverMenuBtn.addEventListener("click", () => {
+    playClickSound();
+    returnToMainMenu();
+  });
+
+  musicToggleBtn.addEventListener("click", () => {
+    gameState.musicEnabled = !gameState.musicEnabled;
+    musicToggleBtn.textContent = gameState.musicEnabled ? "Music: ON" : "Music: OFF";
+    musicToggleBtn.setAttribute("aria-pressed", String(gameState.musicEnabled));
+    updateBackgroundMusic();
   });
 
   instructionsBtn.addEventListener("click", () => {
@@ -543,6 +644,14 @@ function update(deltaTime) {
 
     if (gameState.timeRemaining > 0) {
       gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
+      if (gameState.timeRemaining === 0 && gameState.correctCount < gameState.levelGoal) {
+        gameState.currentScreen = "gameOver";
+        gameOverStats.textContent = `Sorted ${gameState.correctCount} / ${gameState.levelGoal} | Score: ${gameState.score}`;
+        gameOverModal.classList.remove("hidden");
+        pauseBtn.classList.add("hidden");
+        statusText.textContent = "Game Over";
+        return;
+      }
     }
 
     // Gradual spore contamination cycle
