@@ -32,12 +32,12 @@
                 <span class="level-num">Level 1</span>
                 <span class="level-name">Leaf Basics</span>
               </button>
-              <button type="button" class="level-btn" data-level="2">
-                <span class="level-num">Level 2</span>
+              <button type="button" class="level-btn locked" data-level="2" disabled>
+                <span class="level-num">🔒 Level 2</span>
                 <span class="level-name">Stem &amp; Petal</span>
               </button>
-              <button type="button" class="level-btn" data-level="3">
-                <span class="level-num">Level 3</span>
+              <button type="button" class="level-btn locked" data-level="3" disabled>
+                <span class="level-num">🔒 Level 3</span>
                 <span class="level-name">Rare Flora</span>
               </button>
             </div>
@@ -64,6 +64,18 @@
             <li>Toggle sound effects anytime using the Sound button.</li>
           </ul>
           <button type="button" id="closeInstructionsBtn" class="btn btn-primary">Got It</button>
+        </div>
+      </div>
+      <!-- Level Completion Modal -->
+      <div id="levelCompleteModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="levelCompleteTitle">
+        <div class="modal-card">
+          <span class="greenhouse-badge">Expedition Complete</span>
+          <h3 id="levelCompleteTitle">Level 1 Complete!</h3>
+          <p id="levelCompleteStats" class="menu-subtitle">Score: 500 | Accuracy: 100%</p>
+          <div class="menu-actions">
+            <button type="button" id="nextLevelBtn" class="btn btn-primary">Play Level 2</button>
+            <button type="button" id="completeMenuBtn" class="btn btn-secondary">Main Menu</button>
+          </div>
         </div>
       </div>
     </main>

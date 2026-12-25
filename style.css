@@ -278,3 +278,14 @@ body {
     width: 100%;
   }
 }
+
+.level-btn.locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background-color: #e6ebe6;
+}
+
+.level-btn.locked:hover {
+  transform: none;
+  border-color: #c5d6c7;
+}

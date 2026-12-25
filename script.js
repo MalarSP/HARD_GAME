@@ -26,8 +26,9 @@ const gameState = {
   isRunning: false,
   lastTime: 0,
   elapsedTime: 0,
-  currentScreen: "menu", // "menu" | "playing"
+  currentScreen: "menu", // "menu" | "playing" | "levelComplete"
   selectedLevel: 1,
+  unlockedLevel: 1,
   soundEnabled: true,
   // Ambient floating particles for subtle greenhouse atmosphere
   particles: Array.from({ length: 14 }, (_, i) => ({
@@ -53,8 +54,9 @@ const gameState = {
   score: 0,
   correctCount: 0,
   rejectedCount: 0,
-  levelGoal: 10,
+  levelGoal: 5,
   timeRemaining: 60,
+  sporeLevel: 0,
   toleranceMm: 3.0,
   trayPulse: { accept: 0, reject: 0 },
   feedback: {
@@ -93,6 +95,11 @@ const soundToggleBtn = document.getElementById("soundToggleBtn");
 const instructionsModal = document.getElementById("instructionsModal");
 const closeInstructionsBtn = document.getElementById("closeInstructionsBtn");
 const backToMenuBtn = document.getElementById("backToMenuBtn");
+const levelCompleteModal = document.getElementById("levelCompleteModal");
+const levelCompleteTitle = document.getElementById("levelCompleteTitle");
+const levelCompleteStats = document.getElementById("levelCompleteStats");
+const nextLevelBtn = document.getElementById("nextLevelBtn");
+const completeMenuBtn = document.getElementById("completeMenuBtn");
 const levelButtons = document.querySelectorAll(".level-btn");
 
 /**
@@ -125,26 +132,52 @@ function playClickSound() {
 function setupMenuEvents() {
   levelButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
+      const lvl = Number(btn.dataset.level);
+      if (lvl > gameState.unlockedLevel) return;
       levelButtons.forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      gameState.selectedLevel = Number(btn.dataset.level);
+      gameState.selectedLevel = lvl;
       playClickSound();
     });
   });
 
-  playBtn.addEventListener("click", () => {
-    playClickSound();
+  function startSelectedLevel() {
     gameState.currentScreen = "playing";
     gameState.score = 0;
     gameState.correctCount = 0;
     gameState.rejectedCount = 0;
+    gameState.levelGoal = gameState.selectedLevel === 1 ? 5 : 10;
     gameState.timeRemaining = 60;
+    gameState.sporeLevel = 0;
     gameState.conveyor.parts = [];
     gameState.toleranceMm =
       gameState.selectedLevel === 1 ? 3.5 : gameState.selectedLevel === 2 ? 2.5 : 1.8;
     mainMenu.classList.add("hidden");
+    levelCompleteModal.classList.add("hidden");
     backToMenuBtn.classList.remove("hidden");
     statusText.textContent = `Playing - Level ${gameState.selectedLevel}`;
+  }
+
+  playBtn.addEventListener("click", () => {
+    playClickSound();
+    startSelectedLevel();
+  });
+
+  nextLevelBtn.addEventListener("click", () => {
+    playClickSound();
+    if (gameState.selectedLevel < 3) {
+      gameState.selectedLevel += 1;
+    }
+    startSelectedLevel();
+  });
+
+  completeMenuBtn.addEventListener("click", () => {
+    playClickSound();
+    gameState.currentScreen = "menu";
+    levelCompleteModal.classList.add("hidden");
+    mainMenu.classList.remove("hidden");
+    backToMenuBtn.classList.add("hidden");
+    statusText.textContent = "Main Menu";
   });
 
   instructionsBtn.addEventListener("click", () => {
@@ -327,6 +360,9 @@ function update(deltaTime) {
       gameState.timeRemaining = Math.max(0, gameState.timeRemaining - deltaTime);
     }
 
+    // Gradual spore contamination cycle
+    gameState.sporeLevel = Math.min(100, gameState.sporeLevel + deltaTime * 1.8);
+
     if (gameState.feedback.timer > 0) {
       gameState.feedback.timer = Math.max(0, gameState.feedback.timer - deltaTime);
     }
@@ -402,12 +438,18 @@ function attemptMeasurement() {
     activePart.sortTarget = "accept";
     gameState.correctCount += 1;
     gameState.score += 100;
+    gameState.sporeLevel = Math.max(0, gameState.sporeLevel - 15);
     gameState.feedback = {
       text: `Accepted! ${activePart.name} (${targetMm} mm) sorted.`,
       type: "success",
       timer: 2.2,
     };
     playClickSound();
+
+    // Check level win condition
+    if (gameState.correctCount >= gameState.levelGoal) {
+      completeCurrentLevel();
+    }
   } else {
     activePart.sorted = true;
     activePart.sortTarget = "reject";
@@ -442,16 +484,51 @@ function spawnBotanicalPart() {
 }
 
 /**
+ * Handle level completion, unlock the next level, and show the completion modal.
+ */
+function completeCurrentLevel() {
+  gameState.currentScreen = "levelComplete";
+  if (gameState.selectedLevel >= gameState.unlockedLevel && gameState.unlockedLevel < 3) {
+    gameState.unlockedLevel = gameState.selectedLevel + 1;
+    levelButtons.forEach((btn) => {
+      const lvl = Number(btn.dataset.level);
+      if (lvl <= gameState.unlockedLevel) {
+        btn.disabled = false;
+        btn.classList.remove("locked");
+        const numSpan = btn.querySelector(".level-num");
+        if (numSpan) numSpan.textContent = `Level ${lvl}`;
+      }
+    });
+  }
+
+  const total = gameState.correctCount + gameState.rejectedCount;
+  const accuracy = total === 0 ? 100 : Math.round((gameState.correctCount / total) * 100);
+  levelCompleteTitle.textContent = `Level ${gameState.selectedLevel} Complete!`;
+  levelCompleteStats.textContent = `Score: ${gameState.score} | Accuracy: ${accuracy}%`;
+  nextLevelBtn.style.display = gameState.selectedLevel < 3 ? "inline-block" : "none";
+  nextLevelBtn.textContent = `Play Level ${gameState.selectedLevel + 1}`;
+  levelCompleteModal.classList.remove("hidden");
+  statusText.textContent = `Level ${gameState.selectedLevel} Complete`;
+}
+
+/**
  * Update conveyor belt animation and move incoming botanical parts smoothly.
  */
 function updateConveyor(deltaTime) {
   const conv = gameState.conveyor;
   conv.beltOffset = (conv.beltOffset + conv.speed * deltaTime) % 24;
 
-  conv.spawnTimer += deltaTime;
-  if (conv.spawnTimer >= conv.spawnInterval) {
-    conv.spawnTimer = 0;
-    spawnBotanicalPart();
+  // In Level 1 (tutorial), spawn one incoming botanical part at a time
+  if (gameState.selectedLevel === 1) {
+    if (conv.parts.length === 0) {
+      spawnBotanicalPart();
+    }
+  } else {
+    conv.spawnTimer += deltaTime;
+    if (conv.spawnTimer >= conv.spawnInterval) {
+      conv.spawnTimer = 0;
+      spawnBotanicalPart();
+    }
   }
 
   for (const part of conv.parts) {
@@ -679,11 +756,26 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance badge on the sorting mat
+  // Tolerance & Spore Contamination badges on the sorting mat
   ctx.fillStyle = "#244229";
-  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.font = "bold 12px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Level 1 on-screen tutorial instruction
+  if (gameState.selectedLevel === 1) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.font = "11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  }
 
   // Target width readout
   ctx.textAlign = "center";
@@ -994,11 +1086,26 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance badge on the sorting mat
+  // Tolerance & Spore Contamination badges on the sorting mat
   ctx.fillStyle = "#244229";
-  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.font = "bold 12px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Level 1 on-screen tutorial instruction
+  if (gameState.selectedLevel === 1) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.font = "11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  }
 
   // Target width readout
   ctx.textAlign = "center";
@@ -1370,11 +1477,26 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance badge on the sorting mat
+  // Tolerance & Spore Contamination badges on the sorting mat
   ctx.fillStyle = "#244229";
-  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.font = "bold 12px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Level 1 on-screen tutorial instruction
+  if (gameState.selectedLevel === 1) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.font = "11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  }
 
   // Target width readout
   ctx.textAlign = "center";
@@ -1599,11 +1721,26 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance badge on the sorting mat
+  // Tolerance & Spore Contamination badges on the sorting mat
   ctx.fillStyle = "#244229";
-  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.font = "bold 12px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Level 1 on-screen tutorial instruction
+  if (gameState.selectedLevel === 1) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.font = "11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  }
 
   // Target width readout
   ctx.textAlign = "center";
@@ -1861,11 +1998,26 @@ function drawMeasurementHUD() {
   drawSortingTrays();
   const activePart = getActivePart();
 
-  // Tolerance badge on the sorting mat
+  // Tolerance & Spore Contamination badges on the sorting mat
   ctx.fillStyle = "#244229";
-  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.font = "bold 12px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Spores: ${Math.round(gameState.sporeLevel)}%`, 182, 110);
+
   ctx.textAlign = "right";
   ctx.fillText(`Tolerance: ±${gameState.toleranceMm} mm`, CANVAS_WIDTH - 182, 110);
+
+  // Level 1 on-screen tutorial instruction
+  if (gameState.selectedLevel === 1) {
+    ctx.fillStyle = "#3a5a40";
+    ctx.font = "11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "Tutorial: Match the caliper to the Target mm, then press SPACE to sort!",
+      CANVAS_WIDTH / 2,
+      152
+    );
+  }
 
   // Target width readout
   ctx.textAlign = "center";
