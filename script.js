@@ -170,29 +170,57 @@ function setupMenuEvents() {
     gameState.correctCount = 0;
     gameState.rejectedCount = 0;
     gameState.levelGoal =
-      gameState.selectedLevel === 1 ? 5 : gameState.selectedLevel === 2 ? 10 : 12;
-    gameState.timeRemaining = gameState.selectedLevel === 3 ? 45 : 60;
+      gameState.selectedLevel === 1
+        ? 5
+        : gameState.selectedLevel === 2
+        ? 10
+        : gameState.selectedLevel === 3
+        ? 12
+        : 15;
+    gameState.timeRemaining =
+      gameState.selectedLevel === 4 ? 40 : gameState.selectedLevel === 3 ? 45 : 60;
     gameState.sporeLevel = 0;
     gameState.activeLane = 0;
     gameState.conveyor.parts = [];
     gameState.conveyor.speed =
-      gameState.selectedLevel === 1 ? 65 : gameState.selectedLevel === 2 ? 92 : 118;
+      gameState.selectedLevel === 1
+        ? 65
+        : gameState.selectedLevel === 2
+        ? 92
+        : gameState.selectedLevel === 3
+        ? 118
+        : 142;
     gameState.conveyor.spawnInterval =
-      gameState.selectedLevel === 1 ? 2.8 : gameState.selectedLevel === 2 ? 2.0 : 1.35;
+      gameState.selectedLevel === 1
+        ? 2.8
+        : gameState.selectedLevel === 2
+        ? 2.0
+        : gameState.selectedLevel === 3
+        ? 1.35
+        : 1.1;
     gameState.tide.phase = "ebb";
     gameState.tide.timer = 0;
-    gameState.tide.duration = gameState.selectedLevel === 3 ? 8 : 12;
+    gameState.tide.duration =
+      gameState.selectedLevel === 4 ? 6 : gameState.selectedLevel === 3 ? 8 : 12;
     gameState.contamination.active = false;
     gameState.contamination.timer = 0;
+    gameState.contamination.safeDuration = gameState.selectedLevel === 4 ? 10 : 14;
+    gameState.contamination.activeDuration = gameState.selectedLevel === 4 ? 6 : 5;
     gameState.obstacles =
-      gameState.selectedLevel === 3
+      gameState.selectedLevel >= 3
         ? [
             { x: 310, y: 315, baseY: 315, radius: 13, speed: 2.4, phase: 0 },
             { x: 490, y: 335, baseY: 335, radius: 13, speed: 2.8, phase: 1.8 },
           ]
         : [];
     gameState.toleranceMm =
-      gameState.selectedLevel === 1 ? 3.5 : gameState.selectedLevel === 2 ? 2.2 : 1.5;
+      gameState.selectedLevel === 1
+        ? 3.5
+        : gameState.selectedLevel === 2
+        ? 2.2
+        : gameState.selectedLevel === 3
+        ? 1.5
+        : 1.2;
     mainMenu.classList.add("hidden");
     levelCompleteModal.classList.add("hidden");
     backToMenuBtn.classList.remove("hidden");
@@ -206,7 +234,7 @@ function setupMenuEvents() {
 
   nextLevelBtn.addEventListener("click", () => {
     playClickSound();
-    if (gameState.selectedLevel < 3) {
+    if (gameState.selectedLevel < 4) {
       gameState.selectedLevel += 1;
     }
     startSelectedLevel();
@@ -590,7 +618,7 @@ function spawnBotanicalPart() {
  */
 function completeCurrentLevel() {
   gameState.currentScreen = "levelComplete";
-  if (gameState.selectedLevel >= gameState.unlockedLevel && gameState.unlockedLevel < 3) {
+  if (gameState.selectedLevel >= gameState.unlockedLevel && gameState.unlockedLevel < 4) {
     gameState.unlockedLevel = gameState.selectedLevel + 1;
     levelButtons.forEach((btn) => {
       const lvl = Number(btn.dataset.level);
@@ -607,7 +635,7 @@ function completeCurrentLevel() {
   const accuracy = total === 0 ? 100 : Math.round((gameState.correctCount / total) * 100);
   levelCompleteTitle.textContent = `Level ${gameState.selectedLevel} Complete!`;
   levelCompleteStats.textContent = `Score: ${gameState.score} | Accuracy: ${accuracy}%`;
-  nextLevelBtn.style.display = gameState.selectedLevel < 3 ? "inline-block" : "none";
+  nextLevelBtn.style.display = gameState.selectedLevel < 4 ? "inline-block" : "none";
   nextLevelBtn.textContent = `Play Level ${gameState.selectedLevel + 1}`;
   levelCompleteModal.classList.remove("hidden");
   statusText.textContent = `Level ${gameState.selectedLevel} Complete`;
