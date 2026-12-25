@@ -445,10 +445,7 @@ function setupMenuEvents() {
 
   backToMenuBtn.addEventListener("click", () => {
     playClickSound();
-    gameState.currentScreen = "menu";
-    mainMenu.classList.remove("hidden");
-    backToMenuBtn.classList.add("hidden");
-    statusText.textContent = "Main Menu";
+    returnToMainMenu();
   });
 }
 
@@ -2696,7 +2693,7 @@ function draw() {
 
   drawBackground();
 
-  if (gameState.currentScreen === "playing") {
+  if (gameState.currentScreen !== "menu") {
     drawConveyorAndParts();
     drawCaliper();
     drawMeasurementHUD();
